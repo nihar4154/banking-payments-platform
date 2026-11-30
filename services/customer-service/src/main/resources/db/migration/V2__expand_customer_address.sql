@@ -1,0 +1,1 @@
+ALTER TABLE customers ALTER COLUMN address TYPE VARCHAR(512);
