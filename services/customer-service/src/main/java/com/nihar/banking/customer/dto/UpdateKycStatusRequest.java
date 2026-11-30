@@ -1,0 +1,12 @@
+package com.nihar.banking.customer.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import lombok.Data;
+
+@Data
+public class UpdateKycStatusRequest {
+  @NotBlank
+  @Pattern(regexp = "(?i)VERIFIED", message = "Only verification is supported")
+  private String kycStatus;
+}

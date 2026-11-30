@@ -4,17 +4,74 @@ A production-style banking and payments platform built with Java and Spring Boot
 ## Customer service
 
 The first Gradle module is `services/customer-service`. It uses Java 25 and
-Spring Boot with Spring MVC, Bean Validation, and Actuator.
+Spring Boot with Spring MVC, Spring Security, Data JPA, Flyway, MapStruct,
+and OpenFeign. The service lives under `com.nihar.banking.customer`. The
+`common-dto` and `common-exceptions` libraries hold shared API contracts
+and domain exceptions. The application explicitly imports the shared MVC
+advice from `com.commons.exception`.
 
-With JDK 25 on your path or set as `JAVA_HOME`, run from the repository root:
+Customer creation (`POST /api/v1/customers`) is public. Reusing an external ID
+with the same registration data replays the creation result. Changed data or
+reuse of a registered email under another external ID returns HTTP 409.
+
+Customer lookups require `SCOPE_fdx:customers.read`, profile edits require
+`SCOPE_fdx:customers.write`, and KYC verification requires
+`SCOPE_admin:users.write`. The generated local Basic user can access health.
+Granting these authorities through Auth0 and binding customer self-service
+access to the caller's identity are pending integration work.
+
+## Local PostgreSQL setup
+
+With Docker running, create a PostgreSQL 15 container for customer data:
+
+```sh
+docker run -d \
+  --name banking-postgres-local \
+  -e POSTGRES_DB=banking_customer \
+  -e POSTGRES_USER=banking \
+  -e POSTGRES_PASSWORD=banking \
+  -p 127.0.0.1:5433:5432 \
+  -v banking_pgdata:/var/lib/postgresql/data \
+  postgres:15
+```
+
+The named volume retains data when the container stops. To restart the existing
+container, run `docker start banking-postgres-local`. Connect on `localhost:5433`.
+These credentials are for local development. PostgreSQL initializes the database
+and credentials only when the volume is first created.
+
+## Running the customer service
+
+With JDK 25 on your path or set as `JAVA_HOME`, run from the repository root.
+The default `local` profile connects to the local PostgreSQL container. Flyway
+applies the SQL migrations in `services/customer-service/src/main/resources/db/migration`
+when the service starts, and Hibernate validates the resulting schema. Set
+`DB_URL`, `DB_USER`, `DB_PASSWORD`, or
+`AUTH_SERVICE_URL` to override the local defaults. The auth service defaults to
+`http://localhost:8094`.
 
 ```sh
 ./gradlew :services:customer-service:check
 ./gradlew :services:customer-service:bootRun
 ```
 
-Once the service starts, check its health:
+Spring Security currently requires authentication for the health endpoint.
+Use the generated development password printed at startup to check it:
 
 ```sh
-curl --fail http://localhost:8080/actuator/health
+curl --fail --user user http://localhost:8080/actuator/health
+```
+
+The `prod` profile uses `DB_URL`, `DB_USER`, `DB_PASSWORD`, and
+`AUTH_SERVICE_URL` environment variables. Tests run the migrations against an
+isolated H2 database and do not require the PostgreSQL container.
+
+For an existing database created before Flyway was added, compare its schema
+with `V1__create_customers.sql` before baselining it at version 1. Back up any
+data you need to preserve. Once the schema is confirmed to match, start the
+service once with the command below. Flyway records the baseline without
+rerunning V1. Run subsequent starts without that option.
+
+```sh
+./gradlew :services:customer-service:bootRun --args='--spring.flyway.baseline-on-migrate=true'
 ```
