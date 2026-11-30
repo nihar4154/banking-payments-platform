@@ -106,9 +106,14 @@ class CustomerSecurityTests {
       assertEquals(409, client.send(changed, HttpResponse.BodyHandlers.discarding()).statusCode());
 
       URI customerUri = URI.create(baseUrl + "/api/v1/customers/customer-test-1");
-      HttpRequest anonymousGet = HttpRequest.newBuilder(customerUri).GET().build();
-      assertEquals(
-          401, client.send(anonymousGet, HttpResponse.BodyHandlers.discarding()).statusCode());
+      HttpRequest anonymousGet =
+          HttpRequest.newBuilder(customerUri)
+              .header("X-Request-Id", "customer-lookup")
+              .GET()
+              .build();
+      var denied = client.send(anonymousGet, HttpResponse.BodyHandlers.discarding());
+      assertEquals(401, denied.statusCode());
+      assertEquals("customer-lookup", denied.headers().firstValue("X-Request-Id").orElseThrow());
 
       HttpRequest authenticatedGet =
           HttpRequest.newBuilder(customerUri)

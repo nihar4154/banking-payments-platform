@@ -10,6 +10,12 @@ and OpenFeign. The service lives under `com.nihar.banking.customer`. The
 and domain exceptions. The application explicitly imports the shared MVC
 advice from `com.commons.exception`.
 
+The customer service uses the shared `commons-observability` Gradle library,
+adapted from [BankStack09/commons-observability at e4ff460](https://github.com/BankStack09/commons-observability/tree/e4ff460314d1048f24f56d48664eba7691282945).
+Its servlet filter logs the method, path, status, and duration and returns an
+`X-Request-Id` header. It reuses the incoming ID or generates one when absent.
+Feign calls made during the request forward that ID to downstream services.
+
 Customer creation (`POST /api/v1/customers`) is public. Reusing an external ID
 with the same registration data replays the creation result. Changed data or
 reuse of a registered email under another external ID returns HTTP 409.
