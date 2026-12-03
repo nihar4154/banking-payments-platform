@@ -1,0 +1,88 @@
+{
+  "info": {
+    "_postman_id": "13e7bbcf-43af-44c1-8d35-811463ca96f6",
+    "name": "Auth User",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "36698671"
+  },
+  "item": [
+    {
+      "name": "Create User in Auth0",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n \"email\": \"test4@gmail.com\",\n \"password\": \"{{test_credential}}\",\n \"customerId\": \"test4\"\n }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8094/api/v1/iam/users",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8094",
+          "path": [
+            "api",
+            "v1",
+            "iam",
+            "users"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "public endpoint",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n \"email\": \"jill@gmail.com\",\n \"password\": \"{{test_credential}}\",\n \"customerId\": \"jill\"\n }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8094/api/v1/test/public",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8094",
+          "path": [
+            "api",
+            "v1",
+            "test",
+            "public"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
