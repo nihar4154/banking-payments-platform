@@ -21,16 +21,6 @@ public class SchedulingConfig {
     // Runs every minute: mark ACTIVE holds as EXPIRED if past releaseAt
     @Scheduled(fixedDelay = 60_000)
     public void autoExpireHolds() {
-        var now = LocalDateTime.now();
-        var toExpire = holdRepo.findByStatusAndReleaseAtLessThanEqual(HoldStatus.ACTIVE, now);
-
-        if (!toExpire.isEmpty()) {
-            log.info("Auto-expiring {} holds (<= {})", toExpire.size(), now);
-        }
-
-        toExpire.forEach(h -> {
-            h.setStatus(HoldStatus.EXPIRED);
-            holdRepo.save(h);
-        });
+        holdRepo.expireDue(HoldStatus.ACTIVE, HoldStatus.EXPIRED, LocalDateTime.now(java.time.ZoneOffset.UTC));
     }
 }

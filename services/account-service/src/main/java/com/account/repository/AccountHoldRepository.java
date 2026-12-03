@@ -17,6 +17,13 @@ public interface AccountHoldRepository extends JpaRepository<AccountHold, UUID> 
     List<AccountHold> findByAccountIdAndStatus(UUID accountId, HoldStatus status);
     Optional<AccountHold> findByRequestFingerprint(String fingerprint);
     
-    List<AccountHold> findByStatusAndReleaseAtLessThanEqual(HoldStatus status, LocalDateTime cutoff);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select h from AccountHold h where h.accountId = ?1 and h.id = ?2")
+    Optional<AccountHold> lockForPosting(UUID accountId, UUID holdId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update AccountHold h set h.status = :expired, h.updatedAt = :cutoff where h.status = :active and h.releaseAt <= :cutoff")
+    int expireDue(HoldStatus active, HoldStatus expired, LocalDateTime cutoff);
 
 }

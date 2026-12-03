@@ -8,12 +8,13 @@ import jakarta.validation.constraints.Positive;
 
 
 public record CreateHoldRequest(
-        @NotNull @Positive BigDecimal amount,
+        @NotNull @Positive @jakarta.validation.constraints.Digits(integer = 17, fraction = 2) BigDecimal amount,
         String reason,
         LocalDateTime releaseAt,
-        String idempotencyKey
+        String idempotencyKey,
+        String currency
 ) {
     public CreateHoldRequest withIdempotencyKey(String k) {
-        return new CreateHoldRequest(this.amount(), this.reason(), this.releaseAt(), k);
+        return new CreateHoldRequest(this.amount(), this.reason(), this.releaseAt(), k, currency);
     }
 }

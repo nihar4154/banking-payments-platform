@@ -283,7 +283,7 @@ paths:
       operationId: creditAccount
       security:
         - bearerAuth: []
-      x-required-scopes: ['fdx:accounts.write']
+      x-required-scopes: ['admin:accounts.fund']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
         - in: header
@@ -297,7 +297,15 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PostingRequest'
+              allOf:
+                - $ref: '#/components/schemas/PostingRequest'
+                - type: object
+                  required: [fundingReference]
+                  properties:
+                    fundingReference:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
       responses:
         '201':
           description: Created
@@ -420,6 +428,8 @@ components:
           type: string
           maxLength: 64
         openingBalance:
+          minimum: 0
+          maximum: 0
           type: number
           format: double
           example: 0.00
@@ -506,7 +516,7 @@ components:
           description: Populated by server using header if provided
     HoldStatus:
       type: string
-      enum: [ACTIVE, RELEASED, CANCELED, EXPIRED]
+      enum: [ACTIVE, RELEASED, CANCELED, EXPIRED, CAPTURED]
     HoldResponse:
       type: object
       required: [holdId, amount, status, createdAt]

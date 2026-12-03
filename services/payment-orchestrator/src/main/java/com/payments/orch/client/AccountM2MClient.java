@@ -28,10 +28,6 @@ public interface AccountM2MClient {
 	  );
     
     
-	  @PostMapping("/api/v1/accounts/{id}/debit")
-	  AccountResponse debit(
-	      @PathVariable("id") UUID id,
-	      @RequestHeader(name = "If-Match", required = false) String ifMatch,
-	      @Valid @RequestBody PostingRequest request
-	  );
+	  @PostMapping("/api/v1/accounts/{id}/holds/{holdId}/capture")
+      void capture(@PathVariable("id") UUID id, @PathVariable("holdId") UUID holdId);
 }
