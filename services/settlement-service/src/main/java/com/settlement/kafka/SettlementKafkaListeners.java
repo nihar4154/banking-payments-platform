@@ -1,7 +1,7 @@
 package com.settlement.kafka;
 
 import com.billpay.dto.Pain002FileMessage;
-import com.events.billpay.BillBatchReadyEvent;
+import com.events.billpay.BillBatchReady;
 import com.events.billpay.BillBatchRetryEvent;
 import com.events.billpay.Pain002Message;
 import tools.jackson.databind.ObjectMapper;
@@ -22,13 +22,12 @@ public class SettlementKafkaListeners {
     @KafkaListener(topics = "bill.batch.ready", groupId = "settlement-service")
     public void onBatchReady(String payload) {
         try {
-            BillBatchReadyEvent event =
-                    objectMapper.readValue(payload, BillBatchReadyEvent.class);
+            BillBatchReady event = objectMapper.readValue(payload, BillBatchReady.class);
 
-            log.info("Received bill.batch.ready for batchId={}", event.batchId());
-            settlementProcessor.processNewBatch(event);
+            log.info("Received bill.batch.ready for batchId={}", event.getBatchId());
+            settlementProcessor.processNewBatch(event.getBatchId());
         } catch (Exception e) {
-            log.error("Failed to parse BillBatchReadyEvent from payload: {}", payload, e);
+            log.error("Failed to handle bill.batch.ready payload: {}", payload, e);
             throw new RuntimeException("Failed to handle bill.batch.ready", e);
         }
     }
