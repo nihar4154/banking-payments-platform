@@ -1,5 +1,13 @@
 rootProject.name = "banking-payments-platform"
 include("services:customer-service")
+include("services:account-service")
+include("services:settlement-service")
+include("services:payment-orchestrator")
+include("services:biller-service")
+include("services:bill-pay-worker")
+include("services:eft-service")
+include("services:eft-worker")
 include("libraries:common-exceptions")
 include("libraries:common-dto")
 include("libraries:commons-observability")
+include("libraries:commons-security")

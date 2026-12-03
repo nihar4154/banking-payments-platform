@@ -16,6 +16,7 @@ repositories {
 }
 
 dependencies {
+    compileOnly("jakarta.validation:jakarta.validation-api")
     implementation(project(":libraries:common-exceptions"))
     compileOnly(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
     compileOnly("org.springframework:spring-web")
