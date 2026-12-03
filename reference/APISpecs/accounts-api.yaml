@@ -8,7 +8,7 @@ info:
     Use the Authorization header: "Authorization: Bearer <token>".
 
 servers:
-  - url: https://bugs-ricky-eval-proprietary.trycloudflare.com            
+  - url: http://localhost:8084
     description: Local
 
 tags:
@@ -25,7 +25,7 @@ paths:
       operationId: createAccount
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.write]
+      x-required-scopes: ['fdx:accounts.write']
       parameters:
         - in: header
           name: Idempotency-Key
@@ -62,7 +62,7 @@ paths:
       operationId: listAccounts
       security:
         - bearerAuth: []
-      x-required-scopes: [admin:accounts.read]
+      x-required-scopes: ['admin:accounts.read']
       parameters:
         - in: query
           name: status
@@ -94,7 +94,7 @@ paths:
       operationId: getAccount
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.read]
+      x-required-scopes: ['fdx:accounts.read']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
       responses:
@@ -120,7 +120,7 @@ paths:
       operationId: getBalances
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.read]
+      x-required-scopes: ['fdx:accounts.read']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
       responses:
@@ -141,7 +141,7 @@ paths:
       operationId: getAccountsByCustomer
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.read]
+      x-required-scopes: ['fdx:accounts.read']
       parameters:
         - name: id
           in: path
@@ -169,7 +169,7 @@ paths:
       operationId: updateAccountStatus
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.write]
+      x-required-scopes: ['fdx:accounts.write']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
         - name: status
@@ -193,7 +193,7 @@ paths:
       operationId: getAccountOwner
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.read]
+      x-required-scopes: ['fdx:accounts.read']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
       responses:
@@ -214,7 +214,7 @@ paths:
       operationId: placeHold
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.write]
+      x-required-scopes: ['fdx:accounts.write']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
         - in: header
@@ -249,7 +249,7 @@ paths:
       operationId: releaseHold
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.write]
+      x-required-scopes: ['fdx:accounts.write']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
         - name: holdId
@@ -283,7 +283,7 @@ paths:
       operationId: creditAccount
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.write]
+      x-required-scopes: ['fdx:accounts.write']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
         - in: header
@@ -323,7 +323,7 @@ paths:
       operationId: debitAccount
       security:
         - bearerAuth: []
-      x-required-scopes: [fdx:accounts.write]
+      x-required-scopes: ['fdx:accounts.write']
       parameters:
         - $ref: '#/components/parameters/AccountIdPath'
         - in: header
