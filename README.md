@@ -46,6 +46,31 @@ container, run `docker start banking-postgres-local`. Connect on `localhost:5433
 These credentials are for local development. PostgreSQL initializes the database
 and credentials only when the volume is first created.
 
+## Other BankStack09 services
+
+| Gradle service under `services:` | Default port | Purpose |
+| --- | --- | --- |
+| `account-service` | 8084 | Accounts, balances, holds and transaction history |
+| `payment-orchestrator` | 8086 | Bill-payment acceptance, outbox and status processing |
+| `biller-service` | 8088 | Customer biller registry |
+| `eft-service` | 8089 | Upstream EFT service skeleton |
+| `bill-pay-worker` | 8090 | Bill-payment batching |
+| `eft-worker` | 8091 | Upstream EFT worker skeleton |
+| `settlement-service` | 8092 | Batch settlement and simulated rail responses |
+
+Each service uses its own `DB_URL`, `DB_USER`, `DB_PASSWORD`, `AUTH0_ISSUER_URI`
+and `AUTH0_AUDIENCE`. Provide a separate PostgreSQL database per service.
+The five imported services with entities apply Flyway migrations on startup.
+Kafka-enabled services read `KAFKA_BOOTSTRAP_SERVERS`. Payment orchestration
+also reads `ACCOUNT_SERVICE_URL`, `BILLER_SERVICE_URL`, `ACCOUNT_M2M_CLIENT_ID`,
+`ACCOUNT_M2M_CLIENT_SECRET`, and `AUTH0_TOKEN_URI`. The simulator endpoint on
+the bill-pay worker is available with the `simulation` profile.
+
+Run `./gradlew clean build` to build all modules. Start individual services using
+`./gradlew :services:<name>:bootRun`. The integrated
+worker simulator uses POST /api/mock/central1/pain002/{batchId} on port 8090. EFT processing and external bank
+settlement are unfinished in the source repositories.
+
 ## Running the customer service
 
 With JDK 25 on your path or set as `JAVA_HOME`, run from the repository root.
