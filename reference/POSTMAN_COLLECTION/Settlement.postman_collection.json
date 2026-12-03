@@ -1,0 +1,82 @@
+{
+  "info": {
+    "_postman_id": "c74e9e25-d392-43f6-8abd-849d3d2db405",
+    "name": "Settlement",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "36698671"
+  },
+  "item": [
+    {
+      "name": "Settle Bills",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8087/mock/bill-ack?file=BILL_c2f83651-0a94-483c-8809-6392e1aa3838.tx",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8087",
+          "path": [
+            "mock",
+            "bill-ack"
+          ],
+          "query": [
+            {
+              "key": "file",
+              "value": "BILL_c2f83651-0a94-483c-8809-6392e1aa3838.tx"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Settle ACH",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8087/mock/aft-ack?file=BILL_c2f83651-0a94-483c-8809-6392e1aa3838.tx",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8087",
+          "path": [
+            "mock",
+            "aft-ack"
+          ],
+          "query": [
+            {
+              "key": "file",
+              "value": "BILL_c2f83651-0a94-483c-8809-6392e1aa3838.tx"
+            }
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

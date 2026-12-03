@@ -1,0 +1,884 @@
+{
+  "info": {
+    "_postman_id": "2732b024-6727-4673-bb14-8f9828d22566",
+    "name": "Customer Service",
+    "description": "Covers health, create (idempotent), get, patch (optimistic locking), KYC transitions, exists, and validation errors.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "36698671"
+  },
+  "item": [
+    {
+      "name": "01 \u2014 Create & Get (positive)",
+      "item": [
+        {
+          "name": "Create (new \u2192 201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Seed email/externalId/idempotency on first run",
+                  "if (!pm.collectionVariables.get('email')) {",
+                  "  pm.collectionVariables.set('email', pm.variables.replaceIn('user-{{$timestamp}}@example.com'));",
+                  "}",
+                  "if (!pm.collectionVariables.get('customerId')) {",
+                  "  pm.collectionVariables.set('customerId', pm.variables.replaceIn('EXT-{{$timestamp}}-{{$randomInt}}'));",
+                  "}",
+                  "pm.collectionVariables.set('idemKey', pm.collectionVariables.get('customerId'));"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status in [200,201]', ()=> { const ok=[200,201]; pm.expect(ok).to.include(pm.response.code); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Has externalId', ()=> pm.expect(json.externalId).to.exist);",
+                  "// capture ids & version",
+                  "pm.collectionVariables.set('customerId', json.externalId);",
+                  "pm.collectionVariables.set('internalId', String(json.id));",
+                  "if (json.version !== undefined) pm.collectionVariables.set('version', String(json.version));"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Jim\",\n  \"lastName\": \"Doe\",\n  \"email\": \"jim@gmail.com\",\n  \"phone\": \"5474056993\",\n  \"address\": \"14 Figma St\",\n  \"externalId\": \"jim\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get by customerId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', ()=> pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('version', pm.response.headers.get('ETag').replaceAll('\"', ''));",
+                  "const json = pm.response.json();",
+                  "pm.test('Matches customerId', ()=> pm.expect(json.externalId).to.eql(pm.collectionVariables.get('customerId')));"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}",
+                "disabled": true
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers/john",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "john"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create replay (same externalId/email \u2192 200 or 201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Seed email/externalId/idempotency on first run",
+                  "if (!pm.collectionVariables.get('email')) {",
+                  "  pm.collectionVariables.set('email', pm.variables.replaceIn('user-{{$timestamp}}@example.com'));",
+                  "}",
+                  "if (!pm.collectionVariables.get('customerId')) {",
+                  "  pm.collectionVariables.set('customerId', pm.variables.replaceIn('EXT-{{$timestamp}}-{{$randomInt}}'));",
+                  "}",
+                  "pm.collectionVariables.set('idemKey', pm.collectionVariables.get('customerId'));"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status in [200,201]', ()=> { const ok=[200,201]; pm.expect(ok).to.include(pm.response.code); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Has externalId', ()=> pm.expect(json.externalId).to.exist);",
+                  "// capture ids & version",
+                  "pm.collectionVariables.set('customerId', json.externalId);",
+                  "pm.collectionVariables.set('internalId', String(json.id));",
+                  "if (json.version !== undefined) pm.collectionVariables.set('version', String(json.version));"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Jim\",\n  \"lastName\": \"Doe\",\n  \"email\": \"jim@gmail.com\",\n  \"phone\": \"5474056993\",\n  \"address\": \"14 Figma St\",\n  \"externalId\": \"jim\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 \u2014 Update & Versioning",
+      "item": [
+        {
+          "name": "PATCH update (success)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set('oldVersion', pm.collectionVariables.get('version'));"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', ()=> pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('version', pm.response.headers.get('ETag').replaceAll('\"', ''));",
+                  "pm.test('Version incremented', ()=> pm.expect(Number(pm.collectionVariables.get('version'))).to.be.greaterThan(Number(pm.collectionVariables.get('oldVersion'))));",
+                  ""
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}",
+                "disabled": true
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "disabled": true
+              },
+              {
+                "key": "If-Match",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"1234567890\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers/john",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "john"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH update (version mismatch \u2192 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 CONFLICT', ()=> pm.response.to.have.status(409));",
+                  "const json = pm.response.json();",
+                  "pm.test('Error code VERSION_MISMATCH or CONFLICT', ()=> pm.expect(['VERSION_MISMATCH','CONFLICT']).to.include(json.error.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{oldVersion}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+14165550001\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "{{customerId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 \u2014 KYC transitions (negative path safe)",
+      "item": [
+        {
+          "name": "KYC: PENDING \u2192 REJECTED (204), then REJECTED \u2192 VERIFIED (400)",
+          "item": [
+            {
+              "name": "PATCH KYC to REJECTED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('204 No Content', ()=> pm.response.to.have.status(204));"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {}
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Request-Id",
+                    "value": "{{$guid}}"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "1"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"kycStatus\": \"VERIFIED\",\n  \"reason\": \"Good\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/customers/jill/kyc-status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "jill",
+                    "kyc-status"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "PATCH KYC VERIFIED",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('400 Bad Request', ()=> pm.response.to.have.status(400));",
+                      "const json = pm.response.json();",
+                      "pm.test('Error code INVALID_TRANSITION', ()=> pm.expect(json.error.code).to.eql('INVALID_TRANSITION'));"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"kycStatus\": \"VERIFIED\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/customers/jim/kyc-status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "jim",
+                    "kyc-status"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 \u2014 Exists (positive)",
+      "item": [
+        {
+          "name": "Exists by email (true)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', ()=> pm.response.to.have.status(200));",
+                  "pm.test('true', ()=> pm.expect(pm.response.json()).to.eql(true));"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers/exists?email=john@gmail.com",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "exists"
+              ],
+              "query": [
+                {
+                  "key": "email",
+                  "value": "john@gmail.com"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Exists by customerId (true)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', ()=> pm.response.to.have.status(200));",
+                  "pm.test('true', ()=> pm.expect(pm.response.json()).to.eql(true));"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers/john/exists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "john",
+                "exists"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 \u2014 Negative validation/conflict",
+      "item": [
+        {
+          "name": "Create conflict: same email, different externalId (409)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Seed email/externalId/idempotency on first run",
+                  "if (!pm.collectionVariables.get('email')) {",
+                  "  pm.collectionVariables.set('email', pm.variables.replaceIn('user-{{$timestamp}}@example.com'));",
+                  "}",
+                  "if (!pm.collectionVariables.get('customerId')) {",
+                  "  pm.collectionVariables.set('customerId', pm.variables.replaceIn('EXT-{{$timestamp}}-{{$randomInt}}'));",
+                  "}",
+                  "pm.collectionVariables.set('idemKey', pm.collectionVariables.get('customerId'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status in [409]', ()=> { const ok=[409]; pm.expect(ok).to.include(pm.response.code); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Has externalId', ()=> pm.expect(json.externalId).to.exist);",
+                  "// capture ids & version",
+                  "pm.collectionVariables.set('customerId', json.externalId);",
+                  "pm.collectionVariables.set('internalId', String(json.id));",
+                  "if (json.version !== undefined) pm.collectionVariables.set('version', String(json.version));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"{{firstName}}\",\n  \"lastName\": \"{{lastName}}\",\n  \"email\": \"{{email}}\",\n  \"phone\": \"{{phone}}\",\n  \"address\": \"{{address}}\",\n  \"externalId\": \"EXT-CONFLICT-{{$timestamp}}-{{$randomInt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create validation: missing address (400)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Seed email/externalId/idempotency on first run",
+                  "if (!pm.collectionVariables.get('email')) {",
+                  "  pm.collectionVariables.set('email', pm.variables.replaceIn('user-{{$timestamp}}@example.com'));",
+                  "}",
+                  "if (!pm.collectionVariables.get('customerId')) {",
+                  "  pm.collectionVariables.set('customerId', pm.variables.replaceIn('EXT-{{$timestamp}}-{{$randomInt}}'));",
+                  "}",
+                  "pm.collectionVariables.set('idemKey', pm.collectionVariables.get('customerId'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status in [400]', ()=> { const ok=[400]; pm.expect(ok).to.include(pm.response.code); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Has externalId', ()=> pm.expect(json.externalId).to.exist);",
+                  "// capture ids & version",
+                  "pm.collectionVariables.set('customerId', json.externalId);",
+                  "pm.collectionVariables.set('internalId', String(json.id));",
+                  "if (json.version !== undefined) pm.collectionVariables.set('version', String(json.version));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Ava\",\n  \"lastName\": \"Singh\",\n  \"email\": \"user-missing-{{$timestamp}}@example.com\",\n  \"phone\": \"+14165550123\",\n  \"externalId\": \"EXT-MISS-{{$timestamp}}-{{$randomInt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create validation: bad email format (400)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Seed email/externalId/idempotency on first run",
+                  "if (!pm.collectionVariables.get('email')) {",
+                  "  pm.collectionVariables.set('email', pm.variables.replaceIn('user-{{$timestamp}}@example.com'));",
+                  "}",
+                  "if (!pm.collectionVariables.get('customerId')) {",
+                  "  pm.collectionVariables.set('customerId', pm.variables.replaceIn('EXT-{{$timestamp}}-{{$randomInt}}'));",
+                  "}",
+                  "pm.collectionVariables.set('idemKey', pm.collectionVariables.get('customerId'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status in [400]', ()=> { const ok=[400]; pm.expect(ok).to.include(pm.response.code); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Has externalId', ()=> pm.expect(json.externalId).to.exist);",
+                  "// capture ids & version",
+                  "pm.collectionVariables.set('customerId', json.externalId);",
+                  "pm.collectionVariables.set('internalId', String(json.id));",
+                  "if (json.version !== undefined) pm.collectionVariables.set('version', String(json.version));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"{{firstName}}\",\n  \"lastName\": \"{{lastName}}\",\n  \"email\": \"not-an-email\",\n  \"phone\": \"{{phone}}\",\n  \"address\": \"{{address}}\",\n  \"externalId\": \"EXT-BADMAIL-{{$timestamp}}-{{$randomInt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get by customerId (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', ()=> pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/customers/DOES-NOT-EXIST",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "DOES-NOT-EXIST"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ]
+}
