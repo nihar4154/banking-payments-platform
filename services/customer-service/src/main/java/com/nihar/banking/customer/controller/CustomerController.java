@@ -30,6 +30,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class CustomerController {
 
   private final CustomerService service;
+  private final CustomerAccess access;
 
   @PostMapping("/customers")
   public ResponseEntity<CustomerCreatedResponse> createCustomer(
@@ -45,9 +46,17 @@ public class CustomerController {
   }
 
   @GetMapping("/customers/{externalId}")
-  @PreAuthorize("hasAuthority('SCOPE_fdx:customers.read')")
+  @PreAuthorize("hasAuthority('SCOPE_fdx:customers.read') and @customerAccess.allowed(#externalId)")
   public ResponseEntity<CustomerResponse> getCustomerByExternalId(@PathVariable String externalId) {
     CustomerResponse dto = service.getByExternalId(externalId);
+    if (!access.staff() && !Boolean.TRUE.equals(dto.getActive())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile unavailable");
+    }
+    if (access.staff() && !access.canReadContact()) {
+      dto.setEmail(null);
+      dto.setPhone(null);
+      dto.setAddress(null);
+    }
     return ResponseEntity.ok()
         .eTag("\"" + dto.getVersion() + "\"") // RFC: ETag is a quoted string
         .body(dto);
@@ -60,8 +69,17 @@ public class CustomerController {
 
   @GetMapping("/customers/exists")
   @PreAuthorize("hasAuthority('SCOPE_fdx:customers.read')")
-  public ResponseEntity<Boolean> existsByEmail(@RequestParam String email) {
-    return ResponseEntity.ok(service.existsByEmail(email));
+  public ResponseEntity<Boolean> existsByEmail(
+      @RequestParam(required = false) @jakarta.validation.constraints.Email String email,
+      @RequestParam(required = false) String externalId) {
+    if ((email == null) == (externalId == null)
+        || (email != null && email.isBlank())
+        || (externalId != null && externalId.isBlank())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Provide either email or externalId");
+    }
+    return ResponseEntity.ok(
+        email == null ? service.exists(externalId) : service.existsByEmail(email));
   }
 
   @GetMapping("/customers/{externalId}/exists")
@@ -70,13 +88,16 @@ public class CustomerController {
     return service.exists(externalId);
   }
 
-  @PreAuthorize("hasAuthority('SCOPE_fdx:customers.write')")
+  @PreAuthorize("hasAuthority('SCOPE_fdx:customers.write') and @customerAccess.allowed(#id)")
   @PatchMapping("/customers/{id}")
   public ResponseEntity<Void> updateCustomer(
       @PathVariable String id,
       @RequestHeader(name = "If-Match", required = false) String ifMatch,
       @Valid @RequestBody UpdateCustomerRequest request) {
 
+    if (!access.staff() && !Boolean.TRUE.equals(service.getByExternalId(id).getActive())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile unavailable");
+    }
     Integer expected = parseIfMatch(ifMatch);
     Integer newVersion = service.updateCustomer(id, request, expected);
 

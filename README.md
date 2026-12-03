@@ -57,9 +57,25 @@ reuse of a registered email under another external ID returns HTTP 409.
 
 Customer lookups require `SCOPE_fdx:customers.read`, profile edits require
 `SCOPE_fdx:customers.write`, and KYC verification requires
-`SCOPE_admin:users.write`. The generated local Basic user can access health.
-Granting these authorities through Auth0 and binding customer self-service
-access to the caller's identity are pending integration work.
+`SCOPE_admin:users.write`. Both health endpoints allow anonymous GET requests.
+Self-service reads and edits require the token's `customer_id` to match the active
+profile. Staff with `admin:customers.support` or `admin:users.write` can access
+other profiles with the corresponding customer read/write scope. Staff also need
+`admin:customers.contact` to read contact details. GET returns the version in
+`ETag`. Send that value in `If-Match` when editing. A stale edit returns 409.
+PATCH accepts address, phone and either separate names or a two-part fullName.
+Email and externalId are immutable. Operations can reject pending KYC or approve
+a pending/rejected application. Rejection after verification returns 409.
+
+The `commons-security` library is adapted from
+[BankStack09/commons-security](https://github.com/BankStack09/commons-security/tree/3b91369ea3d34075d4d979f4882b624ea04f91c7).
+The `prod` profile activates `auth0` for stateless bearer authentication. To exercise it locally,
+set `SPRING_PROFILES_ACTIVE=local,auth0`. Set `AUTH0_ISSUER_URI` to your
+tenant issuer (including the trailing slash) and `AUTH0_AUDIENCE` to the
+Identifier of your banking API. The service verifies signatures, issuer,
+audience, and token timestamps, then maps OAuth scopes and Auth0 permissions
+to Spring authorities. Its internal auth-service client relays the caller's
+validated banking token when present. Public registration works without one.
 
 ## Local PostgreSQL setup
 
@@ -121,16 +137,13 @@ when the service starts, and Hibernate validates the resulting schema. Set
 ./gradlew :services:customer-service:bootRun
 ```
 
-Spring Security currently requires authentication for the health endpoint.
-Use the generated development password printed at startup to check it:
+Check local health with the following request.
 
 ```sh
-curl --fail --user user http://localhost:8080/actuator/health
+curl --fail http://localhost:8080/actuator/health
 ```
 
-The `prod` profile uses `DB_URL`, `DB_USER`, `DB_PASSWORD`, and
-`AUTH_SERVICE_URL` environment variables. Tests run the migrations against an
-isolated H2 database and do not require the PostgreSQL container.
+Tests run the migrations against an isolated H2 database.
 
 For an existing database created before Flyway was added, compare its schema
 with `V1__create_customers.sql` before baselining it at version 1. Back up any
@@ -141,3 +154,29 @@ rerunning V1. Run subsequent starts without that option.
 ```sh
 ./gradlew :services:customer-service:bootRun --args='--spring.flyway.baseline-on-migrate=true'
 ```
+
+## Running in production
+
+Provide these values through the deployment environment. They are required
+at runtime. The JAR can be built before the values are available.
+
+| Variable | Value |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `DB_URL` | JDBC URL of the production PostgreSQL database |
+| `DB_USER`, `DB_PASSWORD` | Database credentials with access to run Flyway migrations |
+| `AUTH_SERVICE_URL` | Base URL of the internal auth service that handles KYC provisioning |
+| `AUTH0_ISSUER_URI` | Auth0 token issuer, including the trailing slash |
+| `AUTH0_AUDIENCE` | Identifier registered for the banking API |
+
+Build and launch from the repository root with JDK 25 and the variables above set.
+
+```sh
+./gradlew :services:customer-service:bootJar
+java -jar services/customer-service/build/libs/customer-service-0.0.1-SNAPSHOT.jar
+```
+
+The service listens on `SERVER_PORT` (default `8080`). Use `GET /actuator/health` to check
+application health. For protected API routes, send a banking API access token
+in the `Authorization: Bearer` header. Flyway migrations run on startup and
+Hibernate validates the resulting schema.

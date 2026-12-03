@@ -9,7 +9,10 @@ import org.springframework.stereotype.Repository;
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
   boolean existsByExternalId(String externalId);
 
-  boolean existsByEmailAndExternalIdNot(String email, String externalId);
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @org.springframework.data.jpa.repository.Query(
+      "select c from Customer c where c.externalId = :id")
+  Optional<Customer> lockForKyc(@org.springframework.data.repository.query.Param("id") String id);
 
   Optional<Customer> findByExternalId(String externalId);
 

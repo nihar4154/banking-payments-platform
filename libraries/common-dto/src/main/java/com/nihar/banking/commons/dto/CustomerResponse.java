@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class CustomerResponse {
-  private String id;
+  @com.fasterxml.jackson.annotation.JsonIgnore private String id;
   private String firstName;
   private String lastName;
   private String email;
@@ -22,5 +22,5 @@ public class CustomerResponse {
   private KycStatus kycStatus;
   private LocalDateTime createdAt;
   private LocalDateTime updatedAt;
-  private Integer version;
+  @com.fasterxml.jackson.annotation.JsonIgnore private Integer version;
 }
