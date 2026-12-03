@@ -17,6 +17,7 @@ import com.account.model.*;
 import com.account.repository.AccountHoldRepository;
 import com.account.repository.AccountRepository;
 import com.commons.exception.OwnerAccessDeniedException;
+import com.commons.exception.VersionMismatchException;
 import com.commons.security.CurrentUser;
 import com.account.dto.TransactionRequest;
 import com.account.model.Transaction;
@@ -166,7 +167,7 @@ public class AccountService {
 		ensureOwnerOrAdmin(a);
 
 		if (expectedVersion != null && !expectedVersion.equals(a.getVersion())) {
-			throw new IllegalStateException("ETag mismatch");
+			throw new VersionMismatchException("ETag mismatch");
 		}
 		a.setBalance(a.getBalance().add(r.amount()));
 
@@ -179,10 +180,10 @@ public class AccountService {
 	@Transactional(propagation = Propagation.REQUIRED)
 	public AccountResponse debit(UUID id, PostingRequest r, Integer expectedVersion) {
 		Account a = accountRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("Account not found"));
-		if (expectedVersion != null && !expectedVersion.equals(a.getVersion())) {
-			throw new IllegalStateException("ETag mismatch");
-		}
 		ensureOwnerOrAdmin(a);
+		if (expectedVersion != null && !expectedVersion.equals(a.getVersion())) {
+			throw new VersionMismatchException("ETag mismatch");
+		}
 
 		BigDecimal holds = activeHoldsTotal(id);
 		BigDecimal available = a.getBalance().subtract(holds);

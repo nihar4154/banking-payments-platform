@@ -25,7 +25,7 @@ public class EnqueuedConsumer {
   private final ProcessedEventRepo processed;
   private final ObjectMapper om;
 
-  @KafkaListener(topics="billpay.enqueued", groupId="payment-api")
+  @KafkaListener(topics="billpay.enqueued", groupId="${spring.kafka.consumer.group-id}")
   @Transactional
   public void onMessage(String message) throws Exception {
     var evt = om.readValue(message, BillPayEnqueued.class);

@@ -25,7 +25,7 @@ public class SubmittedConsumer {
   private final ProcessedEventRepo processed;
   private final ObjectMapper om;
 
-  @KafkaListener(topics="bill.batch.submitted", groupId="payment-api")
+  @KafkaListener(topics="bill.batch.submitted", groupId="${spring.kafka.consumer.group-id}")
   @Transactional
   public void onMessage(String message) throws Exception {
     var evt = om.readValue(message, BillBatchSubmitted.class);

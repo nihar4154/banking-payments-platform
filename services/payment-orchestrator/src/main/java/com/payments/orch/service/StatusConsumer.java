@@ -31,7 +31,7 @@ public class StatusConsumer {
   private final AccountM2MClient accountM2MClient;
 
 
-  @KafkaListener(topics="billpay.status", groupId="payment-api")
+  @KafkaListener(topics="billpay.status", groupId="${spring.kafka.consumer.group-id}")
   @Transactional
   public void onMessage(String message) throws Exception {
     var evt = om.readValue(message, BillpayStatusEvent.class);

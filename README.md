@@ -104,9 +104,7 @@ and credentials only when the volume is first created.
 | `account-service` | 8084 | Accounts, balances, holds and transaction history |
 | `payment-orchestrator` | 8086 | Bill-payment acceptance, outbox and status processing |
 | `biller-service` | 8088 | Customer biller registry |
-| `eft-service` | 8089 | Upstream EFT service skeleton |
 | `bill-pay-worker` | 8090 | Bill-payment batching |
-| `eft-worker` | 8091 | Upstream EFT worker skeleton |
 | `settlement-service` | 8092 | Batch settlement and simulated rail responses |
 
 Each service uses its own `DB_URL`, `DB_USER`, `DB_PASSWORD`, `AUTH0_ISSUER_URI`
@@ -117,10 +115,17 @@ also reads `ACCOUNT_SERVICE_URL`, `BILLER_SERVICE_URL`, `ACCOUNT_M2M_CLIENT_ID`,
 `ACCOUNT_M2M_CLIENT_SECRET`, and `AUTH0_TOKEN_URI`. The simulator endpoint on
 the bill-pay worker is available with the `simulation` profile.
 
+From the repository root, run `docker compose up -d` to start Kafka, ZooKeeper,
+and Kafka UI. Set `KAFKA_BOOTSTRAP_SERVERS=localhost:9092` for services running
+on the host. Kafka UI is available at <http://localhost:18080>. The payment
+orchestrator's `local` Spring profile defaults to this broker and enables SQL
+logging. Set `PAYMENT_ORCH_CONSUMER_GROUP` to override the default
+`payment-api` Kafka group. Run `docker compose down` to stop the stack.
+
 Run `./gradlew clean build` to build all modules. Start individual services using
 `./gradlew :services:<name>:bootRun`. The integrated
-worker simulator uses POST /api/mock/central1/pain002/{batchId} on port 8090. EFT processing and external bank
-settlement are unfinished in the source repositories.
+worker simulator uses POST /api/mock/central1/pain002/{batchId} on port 8090.
+External bank settlement is unfinished in the source repositories.
 
 ## Running the customer service
 
