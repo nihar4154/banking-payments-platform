@@ -7,6 +7,6 @@ import lombok.Data;
 @Data
 public class UpdateKycStatusRequest {
   @NotBlank
-  @Pattern(regexp = "(?i)VERIFIED", message = "Only verification is supported")
+  @Pattern(regexp = "(?i)VERIFIED|REJECTED", message = "Use VERIFIED or REJECTED")
   private String kycStatus;
 }

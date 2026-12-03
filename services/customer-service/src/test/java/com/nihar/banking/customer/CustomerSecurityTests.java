@@ -35,7 +35,7 @@ class CustomerSecurityTests {
       return new InMemoryUserDetailsManager(
           User.withUsername("reader")
               .password("{noop}test-password")
-              .authorities("SCOPE_fdx:customers.read")
+              .authorities("SCOPE_fdx:customers.read", "SCOPE_admin:customers.support")
               .build(),
           User.withUsername("test-user").password("{noop}test-password").roles("USER").build());
     }
@@ -45,6 +45,19 @@ class CustomerSecurityTests {
     return "Basic "
         + Base64.getEncoder()
             .encodeToString((user + ":test-password").getBytes(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void healthIsPublicAndActuatorInfoRequiresAuthentication() throws Exception {
+    try (HttpClient client = HttpClient.newHttpClient()) {
+      String baseUrl = "http://localhost:" + port;
+      for (String path : java.util.List.of("/actuator/health", "/api/v1/customers/health")) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path)).build();
+        assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
+      }
+      HttpRequest info = HttpRequest.newBuilder(URI.create(baseUrl + "/actuator/info")).build();
+      assertEquals(401, client.send(info, HttpResponse.BodyHandlers.discarding()).statusCode());
+    }
   }
 
   @Test

@@ -1,6 +1,7 @@
 package com.nihar.banking.customer.service;
 
 import static com.nihar.banking.commons.dto.KycStatus.PENDING;
+import static com.nihar.banking.commons.dto.KycStatus.REJECTED;
 import static com.nihar.banking.commons.dto.KycStatus.VERIFIED;
 
 import com.nihar.banking.commons.dto.CustomerResponse;
@@ -120,20 +121,32 @@ public class CustomerService {
           "Stale version. Current=" + c.getVersion() + ", If-Match=" + expected);
     }
 
-    mapper.updateCustomerFromRequest(request, c);
-    try {
-      return saveVersion(c);
-    } catch (DataIntegrityViolationException exception) {
-      if (request.getEmail() != null
-          && repository.existsByEmailAndExternalIdNot(request.getEmail(), id)) {
-        throw new ConflictException("Email already registered", exception);
-      }
-      throw exception;
+    if (request.getFullName() != null) {
+      String[] parts = request.getFullName().strip().split("\\s+", 2);
+      c.setFirstName(parts[0]);
+      c.setLastName(parts[1]);
     }
+    mapper.updateCustomerFromRequest(request, c);
+    return saveVersion(c);
   }
 
+  @org.springframework.transaction.annotation.Transactional
   public Integer updateKycStatus(String id, String kycStatus) {
-    Customer c = findCustomer(id);
+    Customer c =
+        repository
+            .lockForKyc(id)
+            .orElseThrow(() -> new CustomerNotFoundException("Customer not found: " + id));
+    if (REJECTED.name().equalsIgnoreCase(kycStatus)) {
+      if (c.getKycStatus() == VERIFIED) {
+        throw new ConflictException("A verified identity cannot be rejected through onboarding");
+      }
+      if (c.getKycStatus() != REJECTED) {
+        c.setKycStatus(REJECTED);
+        c.setActive(false);
+        return saveVersion(c);
+      }
+      return c.getVersion();
+    }
 
     if (VERIFIED.name().equalsIgnoreCase(kycStatus) && c.getKycStatus() != VERIFIED) {
       // One-time password: the customer sets their own via a reset link, and no
@@ -141,7 +154,14 @@ public class CustomerService {
       CustomerRegistrationRequest request =
           new CustomerRegistrationRequest(
               c.getEmail(), TemporaryPasswords.generate(), c.getExternalId(), CUSTOMER_ROLE);
-      authServiceClient.registerCustomer(request);
+      try {
+        authServiceClient.registerCustomer(request);
+      } catch (feign.FeignException.Conflict conflict) {
+        throw new ConflictException("Identity already registered", conflict);
+      } catch (feign.FeignException failure) {
+        throw new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.BAD_GATEWAY, "Identity provisioning failed");
+      }
       c.setKycStatus(VERIFIED);
       c.setActive(true);
       return saveVersion(c);

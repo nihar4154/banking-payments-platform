@@ -29,7 +29,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(VersionMismatchException.class)
   ResponseEntity<ErrorResponse> handleVersionMismatch(VersionMismatchException exception) {
-    return error(HttpStatus.PRECONDITION_FAILED, exception);
+    return error(HttpStatus.CONFLICT, exception);
   }
 
   private ResponseEntity<ErrorResponse> error(HttpStatus status, RuntimeException exception) {

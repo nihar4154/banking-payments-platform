@@ -26,6 +26,7 @@ dependencyManagement {
 }
 
 dependencies {
+    implementation(project(":libraries:commons-security"))
     implementation(project(":libraries:commons-observability"))
     implementation(project(":libraries:common-exceptions"))
     implementation(project(":libraries:common-dto"))

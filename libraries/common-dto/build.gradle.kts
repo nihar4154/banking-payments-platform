@@ -18,6 +18,7 @@ repositories {
 dependencies {
     implementation(project(":libraries:common-exceptions"))
     compileOnly(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
+    compileOnly("com.fasterxml.jackson.core:jackson-annotations")
     compileOnly("org.springframework:spring-web")
     compileOnly("org.projectlombok:lombok:1.18.48")
     annotationProcessor("org.projectlombok:lombok:1.18.48")
