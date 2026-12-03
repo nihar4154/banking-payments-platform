@@ -1,6 +1,41 @@
 # banking-payments-platform
 A production-style banking and payments platform built with Java and Spring Boot, showcasing microservices, secure transactions, event-driven architecture, and cloud deployment.
 
+## AuthUser identity provisioning
+
+The `services:auth-user` application adapts
+[BankStack09/AuthUser](https://github.com/BankStack09/AuthUser/tree/0d7555e0673b4febfdc5281f9b60118ea1a1b5f7).
+It listens on port 8094 by default. Set the customer service's `AUTH_SERVICE_URL`
+to its base URL. The calling service must supply a banking token authorized for provisioning.
+
+AuthUser validates the banking issuer and audience from `AUTH0_ISSUER_URI` and
+`AUTH0_AUDIENCE` in every profile. Its provisioning endpoint,
+`POST /api/v1/iam/users`, requires `admin:users.write`. Once authorized, it
+uses its own Management API token to create the email/password account, store
+the customer ID in `app_metadata.customer_id`, assign the configured role, and request a password-setup email.
+
+| AuthUser environment variable | Value |
+| --- | --- |
+| `AUTH0_MGMT_CLIENT_ID`, `AUTH0_MGMT_CLIENT_SECRET` | Machine-to-machine application credentials |
+| `AUTH0_MGMT_AUDIENCE` | Management API identifier, including the trailing `/api/v2/` |
+| `AUTH0_LOGIN_CLIENT_ID` | Login application enabled for the same Auth0 database connection |
+| `AUTH0_CUSTOMER_ROLE_ID` | Tenant role ID for `ROLE_CUSTOMER` |
+| `AUTH0_DB_CONNECTION` | Optional database connection name, defaults to `Username-Password-Authentication` |
+
+Grant the M2M application permission to create users, look up users by email for
+retry recovery, and assign the customer role. A retry after account creation
+resumes role assignment only for a matching connection and customer ID.
+
+```sh
+./gradlew :services:auth-user:bootRun --args='--spring.profiles.active=prod'
+```
+
+Enable the database connection for the login application, configure the tenant's
+email provider and password-reset template, and bind the supplied Post Login
+Action to the Login flow. Set the Action secret `BANKING_AUDIENCE` to the
+banking API identifier. The Action copies the server-managed customer ID into
+banking access tokens. Enable RBAC and permissions in access tokens for the API.
+
 ## Customer service
 
 The first Gradle module is `services/customer-service`. It uses Java 25 and
