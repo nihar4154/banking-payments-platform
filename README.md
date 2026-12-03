@@ -22,7 +22,7 @@ reuse of a registered email under another external ID returns HTTP 409.
 
 Customer lookups require `SCOPE_fdx:customers.read`, profile edits require
 `SCOPE_fdx:customers.write`, and KYC verification requires
-`SCOPE_admin:users.write`. The generated local Basic user can access health.
+`SCOPE_admin:users.write`. Both health endpoints allow anonymous GET requests.
 Self-service reads and edits require the token's `customer_id` to match the active
 profile. Staff with `admin:customers.support` or `admin:users.write` can access
 other profiles with the corresponding customer read/write scope. Staff also need
@@ -77,11 +77,10 @@ when the service starts, and Hibernate validates the resulting schema. Set
 ./gradlew :services:customer-service:bootRun
 ```
 
-Spring Security currently requires authentication for the health endpoint.
-Use the generated development password printed at startup to check it:
+Check local health with the following request.
 
 ```sh
-curl --fail --user user http://localhost:8080/actuator/health
+curl --fail http://localhost:8080/actuator/health
 ```
 
 Tests run the migrations against an isolated H2 database.
@@ -117,7 +116,7 @@ Build and launch from the repository root with JDK 25 and the variables above se
 java -jar services/customer-service/build/libs/customer-service-0.0.1-SNAPSHOT.jar
 ```
 
-The service listens on `SERVER_PORT` (default `8080`). An authenticated
-`GET /actuator/health` checks application health. Use a banking API access token
+The service listens on `SERVER_PORT` (default `8080`). Use `GET /actuator/health` to check
+application health. For protected API routes, send a banking API access token
 in the `Authorization: Bearer` header. Flyway migrations run on startup and
 Hibernate validates the resulting schema.
