@@ -23,14 +23,16 @@ public class OutboxPublisher {
   @Scheduled(fixedDelayString = "${outbox.publish.fixedDelayMs:5000}")
   @Transactional
   public void publish() {
-    List<Outbox> batch = outboxRepo.findTop200ByStateOrderByIdAsc("PENDING");
+    List<Outbox> batch = outboxRepo.lockDue();
     for (var row: batch) {
       try {
         kafka.send(row.getTopic(), row.getKey().toString(), row.getPayloadJson()).get();
         row.setState("PUBLISHED");
+        row.setNextAttemptAt(null);
       } catch (Exception e) {
         log.error("Outbox publish failed id={} topic={} key={}", row.getId(), row.getTopic(), row.getKey(), e);
-        row.setState("FAILED");
+        row.setState("PENDING");
+        row.setNextAttemptAt(OffsetDateTime.now().plusSeconds(30));
       }
       row.setUpdatedAt(OffsetDateTime.now());
     }

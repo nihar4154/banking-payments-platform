@@ -41,6 +41,8 @@ public class BillPayWorkerService {
     public void handleRequested(BillPayRequested evt) {
         log.info("Handling BillPayRequested paymentId={} correlationId={}", evt.getPaymentId(), evt.getCorrelationId());
 
+        if (lines.alreadyAssigned(evt.getPaymentId())) return;
+
         // 1) find or create OPEN batch
         Batch batch = batches.findFirstByStatusOrderByCreatedAtAsc("OPEN")
                 .orElseGet(() -> {
