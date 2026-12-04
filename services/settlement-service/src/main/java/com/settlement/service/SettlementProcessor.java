@@ -1,6 +1,5 @@
 package com.settlement.service;
 
-import com.events.billpay.BillBatchReadyEvent;
 import com.events.billpay.BillBatchRetryEvent;
 import com.events.billpay.Pain002Message;
 import com.settlement.domain.BillBatchSettlement;
@@ -30,9 +29,9 @@ public class SettlementProcessor {
     private final SettlementEventPublisher eventPublisher;
 
     @Transactional
-    public void processNewBatch(BillBatchReadyEvent event) {
-        log.info("Processing NEW batchId={}", event.batchId());
-        doProcess(event.batchId());
+    public void processNewBatch(UUID batchId) {
+        log.info("Processing NEW batchId={}", batchId);
+        doProcess(batchId);
     }
 
     @Transactional
