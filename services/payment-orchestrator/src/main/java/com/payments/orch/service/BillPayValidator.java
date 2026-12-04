@@ -14,14 +14,19 @@ public class BillPayValidator {
 
   public void validate(BillPayRequest r) {
     if (!registry.isActive(r.billerReferenceNumber())) {
-      throw new IllegalArgumentException("BILLER_INACTIVE");
+      throw new com.commons.exception.ValidationException("BILLER_INACTIVE");
     }
-    var exec = LocalDate.parse(r.executionDate());
-    if (exec.isBefore(LocalDate.now())) {
-      throw new IllegalArgumentException("EXECUTION_DATE_PAST");
+    LocalDate exec;
+    try {
+      exec = LocalDate.parse(r.executionDate());
+    } catch (java.time.format.DateTimeParseException invalidDate) {
+      throw new com.commons.exception.ValidationException("Invalid execution date");
+    }
+    if (exec.isBefore(LocalDate.now(java.time.ZoneOffset.UTC))) {
+      throw new com.commons.exception.ValidationException("EXECUTION_DATE_PAST");
     }
     if (!"CAD".equals(r.amount().currency())) {
-      throw new IllegalArgumentException("CURRENCY_NOT_ALLOWED");
+      throw new com.commons.exception.ValidationException("CURRENCY_NOT_ALLOWED");
     }
   }
 }

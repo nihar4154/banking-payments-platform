@@ -223,7 +223,10 @@ public class AccountService {
             throw new ValidationException("Hold currency must match the account currency");
         }
         String fp = (r.idempotencyKey() != null && !r.idempotencyKey().isBlank()) ? r.idempotencyKey().trim() : null;
-		if (fp != null) {
+		if (fp != null && fp.startsWith("billpay:") && !currentUser.hasScope("admin:accounts")) {
+            throw new OwnerAccessDeniedException();
+        }
+        if (fp != null) {
 			Optional<AccountHold> ex = holdRepo.findByRequestFingerprint(fp);
 			if (ex.isPresent()) {
 				AccountHold h = ex.get();
@@ -239,7 +242,7 @@ public class AccountService {
         BigDecimal holds = activeHoldsTotal(accountId);
 		BigDecimal available = a.getBalance().subtract(holds);
 		if (r.amount().compareTo(available) > 0) {
-			throw new IllegalArgumentException("Insufficient available funds for hold");
+			throw new com.commons.exception.InsufficientFundsException();
 		}
 
 		AccountHold h = AccountHold.builder().accountId(accountId).amount(r.amount()).status(HoldStatus.ACTIVE)

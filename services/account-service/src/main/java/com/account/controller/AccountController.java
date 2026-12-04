@@ -97,7 +97,7 @@ public class AccountController {
     /* ---------------- Holds ---------------- */
 
     @PostMapping("/accounts/{id}/holds")
-    @PreAuthorize("hasAuthority('SCOPE_fdx:accounts.write')")
+    @PreAuthorize("hasAnyAuthority('SCOPE_fdx:accounts.write','SCOPE_admin:accounts')")
     public ResponseEntity<HoldResponse> placeHold(
             @PathVariable("id") UUID id,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,

@@ -48,7 +48,7 @@ class LedgerPostingTest {
         Callable<HoldResponse> reserve = () -> {
             start.await();
             try { return service.createHold(id, hold("CAD")); }
-            catch (IllegalArgumentException insufficient) { return null; }
+            catch (com.commons.exception.InsufficientFundsException insufficient) { return null; }
         };
         try (var threads = Executors.newFixedThreadPool(2)) {
             var first = threads.submit(reserve);

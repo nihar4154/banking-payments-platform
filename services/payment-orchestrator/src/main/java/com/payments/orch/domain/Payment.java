@@ -24,7 +24,18 @@ public class Payment {
 
   @Id
   @Column(name="payment_id", nullable=false, updatable=false)
-  private UUID paymentId; // UUID generated per request
+  private UUID paymentId;
+
+  @Column(name="hold_id")
+  private UUID holdId;
+
+  @Column(columnDefinition="text")
+  private String note;
+
+  public UUID reservationId() {
+    // Rows written by an older orchestrator during a rolling deployment use the payment ID.
+    return holdId == null ? paymentId : holdId;
+  }
 
   @Enumerated(EnumType.STRING)
   @Column(nullable=false, length=20)

@@ -18,9 +18,10 @@ public class PaymentController {
 
   private final BillPayOrchestrator billPayOrchestrator;
 
+  @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('SCOPE_fdx:accounts.write')")
   @PostMapping("/payments/billpay")
   public ResponseEntity<PaymentAcceptedResponse> billPay(
-      @RequestHeader("Idempotency-Key") String idempotencyKey,
+      @RequestHeader("Idempotency-Key") @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=80) String idempotencyKey,
       @Valid @RequestBody BillPayRequest req
   ) {
     var res = billPayOrchestrator.acceptBillPay(req, idempotencyKey);

@@ -41,10 +41,10 @@ public class StatusConsumer {
     if (p == null) return;
 
     if ("POSTED".equalsIgnoreCase(evt.status())) {
-      accountM2MClient.capture(p.getDebtorAccountId(), p.getPaymentId());
+      accountM2MClient.capture(p.getDebtorAccountId(), p.reservationId());
         p.setState(PaymentState.POSTED);
     } else {
-    	accountM2MClient.releaseHold(p.getDebtorAccountId(), p.getPaymentId());
+      accountM2MClient.releaseHold(p.getDebtorAccountId(), p.reservationId());
       p.setState(PaymentState.FAILED);
     }
    // p.setExternalStatusCode(evt.status());
