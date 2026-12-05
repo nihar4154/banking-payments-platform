@@ -1,15 +1,18 @@
 package com.account.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.account.dto.*;
 import com.account.mapper.AccountMapper;
@@ -39,6 +42,7 @@ public class AccountService {
 	private final TransactionMapper transactionMapper;
 
 	private final CurrentUser currentUser;
+    private final TransactionTemplate transactions;
 
 	/* ---------------- Utility ---------------- */
 
@@ -166,15 +170,31 @@ public class AccountService {
 		return mapper.toDto(accountRepo.save(entity));
 	}
 
-	@Transactional(propagation = Propagation.REQUIRED)
-	public AccountResponse credit(UUID id, CreditRequest r, Integer expectedVersion) {
+    public AccountResponse credit(UUID id, CreditRequest r, Integer expectedVersion) {
+        try {
+            return transactions.execute(status -> postCredit(id, r, expectedVersion));
+        } catch (DataIntegrityViolationException failure) {
+            // A different account can commit this globally unique reference while this credit is in progress.
+            var existing = transactionService.findFunding(r.fundingReference());
+            if (existing.isPresent()) {
+                verifyFundingReference(id, r, existing.get());
+                return mapper.toDto(accountRepo.findById(id).orElseThrow());
+            }
+            throw failure;
+        }
+    }
+
+    private void verifyFundingReference(UUID id, CreditRequest request, Transaction credit) {
+        if (!id.equals(credit.getAccountId()) || credit.getAmount().compareTo(request.amount()) != 0) {
+            throw new ConflictException("Funding reference already used for another posting");
+        }
+    }
+
+    private AccountResponse postCredit(UUID id, CreditRequest r, Integer expectedVersion) {
 		Account a = accountRepo.lockById(id).orElseThrow(() -> new IllegalArgumentException("Account not found"));
 		var existing = transactionService.findFunding(r.fundingReference());
         if (existing.isPresent()) {
-            Transaction credit = existing.get();
-            if (!id.equals(credit.getAccountId()) || credit.getAmount().compareTo(r.amount()) != 0) {
-                throw new ConflictException("Funding reference already used for another posting");
-            }
+            verifyFundingReference(id, r, existing.get());
             return mapper.toDto(a);
         }
 
@@ -212,6 +232,15 @@ public class AccountService {
 
 	@Transactional(propagation = Propagation.REQUIRED)
 	public HoldResponse createHold(UUID accountId, CreateHoldRequest r) {
+        return createHold(accountId, r, false);
+    }
+
+    @Transactional
+    public HoldResponse createPaymentHold(UUID accountId, CreateHoldRequest request) {
+        return createHold(accountId, request, true);
+    }
+
+    private HoldResponse createHold(UUID accountId, CreateHoldRequest r, boolean paymentManaged) {
 		Account a = accountRepo.lockById(accountId)
 				.orElseThrow(() -> new IllegalArgumentException("Account not found"));
 		ensureOwnerOrAdmin(a);
@@ -228,7 +257,8 @@ public class AccountService {
 			if (ex.isPresent()) {
 				AccountHold h = ex.get();
                 if (!accountId.equals(h.getAccountId())) throw new OwnerAccessDeniedException();
-				if (h.getAmount().compareTo(r.amount()) != 0 || !java.util.Objects.equals(h.getReason(), r.reason())) {
+				if (h.getAmount().compareTo(r.amount()) != 0 || h.isPaymentManaged() != paymentManaged
+                        || !java.util.Objects.equals(h.getReason(), r.reason())) {
                     throw new ConflictException("Hold key already used for different instructions");
                 }
                 return new HoldResponse(h.getId(), h.getAmount(), h.getStatus(), h.getCreatedAt(), h.getReleaseAt());
@@ -243,7 +273,7 @@ public class AccountService {
 		}
 
 		AccountHold h = AccountHold.builder().accountId(accountId).amount(r.amount()).status(HoldStatus.ACTIVE)
-				.reason(r.reason()).releaseAt(r.releaseAt()).requestFingerprint(fp).build();
+				.reason(r.reason()).releaseAt(r.releaseAt()).requestFingerprint(fp).paymentManaged(paymentManaged).build();
 
 		h = holdRepo.save(h);
 		emitTransaction(a, "HOLD_PLACED", r.amount(), r.reason(), true, a.getBalance());
@@ -256,9 +286,9 @@ public class AccountService {
 		Account a = accountRepo.lockById(accountId).orElseThrow();
         ensureOwnerOrAdmin(a);
         AccountHold h = holdRepo.lockForPosting(accountId, holdId).orElseThrow(() -> new IllegalArgumentException("Hold not found"));
-		if (!h.getAccountId().equals(accountId)) {
-			throw new IllegalArgumentException("Hold does not belong to this account");
-		}
+        if (h.isPaymentManaged() && !currentUser.hasScope("admin:accounts")) {
+            throw new OwnerAccessDeniedException();
+        }
 		if (h.getStatus() != HoldStatus.ACTIVE) {
 			return new HoldResponse(h.getId(), h.getAmount(), h.getStatus(), h.getCreatedAt(), h.getReleaseAt());
 		}
@@ -273,12 +303,27 @@ public class AccountService {
 	}
 
     @Transactional
+    public boolean protectHoldForSettlement(UUID accountId, UUID holdId) {
+        accountRepo.lockById(accountId).orElseThrow();
+        var hold = holdRepo.lockForPosting(accountId, holdId).orElse(null);
+        if (hold == null || !hold.isPaymentManaged() || !isCapturable(hold)) {
+            return false;
+        }
+        hold.setProtectedForSettlement(true);
+        return true;
+    }
+
+    private static boolean isCapturable(AccountHold hold) {
+        return hold.getStatus() == HoldStatus.ACTIVE && (hold.isProtectedForSettlement()
+                || (hold.getReleaseAt() != null && hold.getReleaseAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))));
+    }
+
+    @Transactional
     public void captureHold(UUID accountId, UUID holdId) {
         Account account = accountRepo.lockById(accountId).orElseThrow();
         AccountHold hold = holdRepo.lockForPosting(accountId, holdId).orElseThrow();
         if (hold.getStatus() == HoldStatus.CAPTURED) return;
-        if (hold.getStatus() != HoldStatus.ACTIVE ||
-                !hold.getReleaseAt().isAfter(java.time.LocalDateTime.now(ZoneOffset.UTC))) {
+        if (!isCapturable(hold)) {
             throw new ConflictException("Only an active hold can be captured");
         }
         account.setBalance(account.getBalance().subtract(hold.getAmount()));
