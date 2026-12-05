@@ -130,6 +130,24 @@ class LedgerPostingTest {
         }
     }
 
+    @Test void writeScopedCustomerCanAuthorizePaymentsOnlyForTheirOwnAccount() {
+        UUID id = account(AccountStatus.ACTIVE).getId();
+        when(caller.hasScope("admin:accounts")).thenReturn(false);
+        try {
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                    "owner", "", "SCOPE_fdx:accounts.write"));
+            when(caller.customerId()).thenReturn(Optional.of("owner"));
+            assertDoesNotThrow(() -> controller.authorizePayment(id));
+            when(caller.customerId()).thenReturn(Optional.of("different-owner"));
+            assertThrows(OwnerAccessDeniedException.class, () -> controller.authorizePayment(id));
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                    "owner", "", "SCOPE_fdx:accounts.read"));
+            assertThrows(AuthorizationDeniedException.class, () -> controller.authorizePayment(id));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     @Test void validatesAccountAndFundingAuthority() {
         UUID active = account(AccountStatus.ACTIVE).getId();
         assertThrows(ValidationException.class, () -> service.createHold(active, hold("USD")));
