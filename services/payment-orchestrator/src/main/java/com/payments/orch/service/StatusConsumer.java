@@ -41,10 +41,8 @@ public class StatusConsumer {
     if (p == null) return;
 
     if ("POSTED".equalsIgnoreCase(evt.status())) {
-    	PostingRequest r = new PostingRequest(p.getAmountValue(), p.getReason());
-    	accountM2MClient.releaseHold(p.getDebtorAccountId(), p.getPaymentId());
-    	accountM2MClient.debit(p.getDebtorAccountId(),null, r);
-    	p.setState(PaymentState.POSTED);
+      accountM2MClient.capture(p.getDebtorAccountId(), p.getPaymentId());
+        p.setState(PaymentState.POSTED);
     } else {
     	accountM2MClient.releaseHold(p.getDebtorAccountId(), p.getPaymentId());
       p.setState(PaymentState.FAILED);

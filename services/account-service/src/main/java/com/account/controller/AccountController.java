@@ -6,6 +6,7 @@ import com.account.dto.AccountRequest;
 import com.account.dto.AccountResponse;
 import com.account.dto.AccountStatus;
 import com.account.dto.CreateHoldRequest;
+import com.account.dto.CreditRequest;
 import com.account.dto.HoldResponse;
 import com.account.dto.PostingRequest;
 import com.account.service.AccountService;
@@ -105,6 +106,22 @@ public class AccountController {
         return ResponseEntity.status(HttpStatus.CREATED).body(resp);
     }
 
+    @PostMapping("/accounts/{id}/payment-holds")
+    @PreAuthorize("hasAnyAuthority('SCOPE_fdx:accounts.write','SCOPE_admin:accounts')")
+    public ResponseEntity<HoldResponse> placePaymentHold(
+            @PathVariable("id") UUID id,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody CreateHoldRequest request) {
+        var hold = service.createPaymentHold(id, request.withIdempotencyKey(idempotencyKey));
+        return ResponseEntity.status(HttpStatus.CREATED).body(hold);
+    }
+
+    @PostMapping("/accounts/{id}/holds/{holdId}/protect-for-settlement")
+    @PreAuthorize("hasAuthority('SCOPE_admin:accounts')")
+    public boolean protectHoldForSettlement(@PathVariable("id") UUID id, @PathVariable("holdId") UUID holdId) {
+        return service.protectHoldForSettlement(id, holdId);
+    }
+
     @PostMapping("/accounts/{id}/holds/{holdId}/release")
     @PreAuthorize("hasAnyAuthority('SCOPE_fdx:accounts.write','SCOPE_admin:accounts')")
     public ResponseEntity<HoldResponse> releaseHold(
@@ -116,12 +133,18 @@ public class AccountController {
 
     /* ---------------- Postings ---------------- */
 
+    @PostMapping("/accounts/{id}/holds/{holdId}/capture")
+    @PreAuthorize("hasAuthority('SCOPE_admin:accounts')")
+    public void capture(@PathVariable UUID id, @PathVariable UUID holdId) {
+        service.captureHold(id, holdId);
+    }
+
     @PostMapping("/accounts/{id}/credit")
-    @PreAuthorize("hasAuthority('SCOPE_fdx:accounts.write')")
+    @PreAuthorize("hasAuthority('SCOPE_admin:accounts.fund')")
     public ResponseEntity<AccountResponse> credit(
             @PathVariable("id") UUID id,
             @RequestHeader(name = "If-Match", required = false) String ifMatch,
-            @Valid @RequestBody PostingRequest request) {
+            @Valid @RequestBody CreditRequest request) {
         Integer expected = parseIfMatch(ifMatch);
         AccountResponse r = service.credit(id, request, expected);
         return ResponseEntity.status(HttpStatus.CREATED)

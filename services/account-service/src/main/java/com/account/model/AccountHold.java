@@ -38,6 +38,12 @@ public class AccountHold {
 
     private String reason;
 
+    @Column(nullable = false)
+    private boolean paymentManaged;
+
+    @Column(nullable = false)
+    private boolean protectedForSettlement;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

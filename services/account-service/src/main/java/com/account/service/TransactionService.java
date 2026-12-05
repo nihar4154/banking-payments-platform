@@ -72,7 +72,11 @@ public class TransactionService {
 	                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found for id: " + transactionId));
 	    }
 
-	    public Transaction save(Transaction tx) {
+	    public Optional<Transaction> findFunding(String reference) {
+            return transactionRepository.findByFundingReference(reference);
+        }
+
+        public Transaction save(Transaction tx) {
 	    	// If caller populated requestFingerprint, dedupe on it	
 	    	if (tx.getRequestFingerprint() != null && !tx.getRequestFingerprint().isBlank()) {
 	    	Optional<Transaction> dup = transactionRepository.findByRequestFingerprint(tx.getRequestFingerprint());

@@ -27,6 +27,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     List<Transaction> findByAccountIdAndTypeOrderByOccurredAtDesc(UUID accountId, TransactionType type);
     Optional<Transaction> findByTransactionId(UUID transactionId);
 
+    Optional<Transaction> findByFundingReference(String reference);
+
     long countByAccountIdAndStatus(UUID accountId, TransactionStatus status);
 
     // 👇 Legacy support (only if you keep requestFingerprint on the entity)

@@ -74,6 +74,9 @@ public class Transaction {
     @Column(length = 100)
     private String requestFingerprint;
 
+    @Column(length = 100, unique = true)
+    private String fundingReference;
+
  
     /** System timestamps. */
     private OffsetDateTime createdAt;

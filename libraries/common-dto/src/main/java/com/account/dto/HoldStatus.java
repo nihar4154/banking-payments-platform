@@ -1,5 +1,5 @@
 package com.account.dto;
 
 public enum HoldStatus {
-    ACTIVE, RELEASED, CANCELED, EXPIRED
+    ACTIVE, RELEASED, CANCELED, EXPIRED, CAPTURED
 }

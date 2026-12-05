@@ -55,7 +55,7 @@ public class BillPayOrchestrator {
             req.amount().value(),     // BigDecimal
             "BILLPAY",                // reason
             null,                     // releaseAt (optional)
-            idemKey                   // idempotency key
+            idemKey, req.amount().currency()
     );
     
    
