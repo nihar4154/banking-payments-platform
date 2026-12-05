@@ -106,6 +106,12 @@ public class AccountController {
         return ResponseEntity.status(HttpStatus.CREATED).body(resp);
     }
 
+    @GetMapping("/accounts/{id}/holds/{holdId}/capturable")
+    @PreAuthorize("hasAuthority('SCOPE_admin:accounts')")
+    public boolean isHoldCapturable(@PathVariable("id") UUID id, @PathVariable("holdId") UUID holdId) {
+        return service.isHoldCapturable(id, holdId);
+    }
+
     @PostMapping("/accounts/{id}/holds/{holdId}/release")
     @PreAuthorize("hasAnyAuthority('SCOPE_fdx:accounts.write','SCOPE_admin:accounts')")
     public ResponseEntity<HoldResponse> releaseHold(

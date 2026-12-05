@@ -1,6 +1,7 @@
 package com.account.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -275,13 +276,25 @@ public class AccountService {
 		return new HoldResponse(h.getId(), h.getAmount(), h.getStatus(), h.getCreatedAt(), h.getReleaseAt());
 	}
 
+    @Transactional(readOnly = true)
+    public boolean isHoldCapturable(UUID accountId, UUID holdId) {
+        return holdRepo.findByAccountIdAndId(accountId, holdId)
+                .filter(AccountService::isCapturable)
+                .isPresent();
+    }
+
+    private static boolean isCapturable(AccountHold hold) {
+        return hold.getStatus() == HoldStatus.ACTIVE
+                && hold.getReleaseAt() != null
+                && hold.getReleaseAt().isAfter(LocalDateTime.now(ZoneOffset.UTC));
+    }
+
     @Transactional
     public void captureHold(UUID accountId, UUID holdId) {
         Account account = accountRepo.lockById(accountId).orElseThrow();
         AccountHold hold = holdRepo.lockForPosting(accountId, holdId).orElseThrow();
         if (hold.getStatus() == HoldStatus.CAPTURED) return;
-        if (hold.getStatus() != HoldStatus.ACTIVE ||
-                !hold.getReleaseAt().isAfter(java.time.LocalDateTime.now(ZoneOffset.UTC))) {
+        if (!isCapturable(hold)) {
             throw new ConflictException("Only an active hold can be captured");
         }
         account.setBalance(account.getBalance().subtract(hold.getAmount()));

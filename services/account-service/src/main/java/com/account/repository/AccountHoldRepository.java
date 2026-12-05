@@ -16,6 +16,7 @@ import java.util.UUID;
 public interface AccountHoldRepository extends JpaRepository<AccountHold, UUID> {
     List<AccountHold> findByAccountIdAndStatus(UUID accountId, HoldStatus status);
     Optional<AccountHold> findByRequestFingerprint(String fingerprint);
+    Optional<AccountHold> findByAccountIdAndId(UUID accountId, UUID holdId);
     
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select h from AccountHold h where h.accountId = ?1 and h.id = ?2")

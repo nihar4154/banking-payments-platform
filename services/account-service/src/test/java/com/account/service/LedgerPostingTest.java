@@ -9,6 +9,8 @@ import com.commons.exception.ConflictException;
 import com.commons.exception.ValidationException;
 import com.commons.security.CurrentUser;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -63,6 +65,28 @@ class LedgerPostingTest {
             assertEquals(0, accounts.findById(id).orElseThrow().getBalance().compareTo(new BigDecimal("25")));
             assertEquals(2, transactions.findByAccountIdOrderByOccurredAtDesc(id).size());
         }
+    }
+
+    @Test void capturableLookupRequiresPostingAuthorityAndAValidHoldOnTheAccount() {
+        UUID id = account(AccountStatus.ACTIVE).getId();
+        UUID otherAccount = account(AccountStatus.ACTIVE).getId();
+        var activeHold = service.createHold(id, hold("CAD"));
+        var expiredRequest = new CreateHoldRequest(BigDecimal.ONE, "BILLPAY",
+                LocalDateTime.now(ZoneOffset.UTC).minusDays(1), UUID.randomUUID().toString(), "CAD");
+        var expiredHold = service.createHold(otherAccount, expiredRequest);
+        try {
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                    "owner", "", "SCOPE_fdx:accounts.write"));
+            assertThrows(AuthorizationDeniedException.class, () -> controller.isHoldCapturable(id, activeHold.holdId()));
+
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                    "posting", "", "SCOPE_admin:accounts"));
+            assertTrue(controller.isHoldCapturable(id, activeHold.holdId()));
+            assertFalse(controller.isHoldCapturable(otherAccount, activeHold.holdId()));
+            assertFalse(controller.isHoldCapturable(otherAccount, expiredHold.holdId()));
+            service.captureHold(id, activeHold.holdId());
+            assertFalse(controller.isHoldCapturable(id, activeHold.holdId()));
+        } finally { SecurityContextHolder.clearContext(); }
     }
 
     @Test void validatesAccountAndFundingAuthority() {

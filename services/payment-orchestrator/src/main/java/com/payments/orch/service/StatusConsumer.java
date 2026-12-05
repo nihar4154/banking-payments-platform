@@ -36,16 +36,22 @@ public class StatusConsumer {
     if (p.getState() == PaymentState.POSTED || p.getState() == PaymentState.FAILED) return;
     if (p.getState() == PaymentState.PENDING_HOLD) throw new IllegalStateException("Payment has no reservation");
 
+    String reason = evt.reason();
     if ("POSTED".equalsIgnoreCase(evt.status())) {
       accountM2MClient.capture(p.getDebtorAccountId(), p.reservationId());
       p.setState(PaymentState.POSTED);
     } else if ("FAILED".equalsIgnoreCase(evt.status())) {
       var hold = accountM2MClient.releaseHold(p.getDebtorAccountId(), p.reservationId());
-      p.setState(hold.status() == HoldStatus.CAPTURED ? PaymentState.POSTED : PaymentState.FAILED);
+      if (hold.status() == HoldStatus.CAPTURED) {
+        p.setState(PaymentState.POSTED);
+        reason = null;
+      } else {
+        p.setState(PaymentState.FAILED);
+      }
     } else {
       throw new IllegalArgumentException("Unknown settlement status");
     }
-    p.setReason(evt.reason());
+    p.setReason(reason);
     p.setUpdatedAt(OffsetDateTime.now());
 
     processed.save(ProcessedEvent.builder()

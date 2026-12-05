@@ -1,6 +1,10 @@
 package com.payments.orch.service;
 
+import com.account.dto.HoldResponse;
+import com.account.dto.HoldStatus;
 import com.events.billpay.*;
+import com.payments.orch.client.AccountM2MClient;
+import feign.FeignException;
 import com.payments.orch.domain.*;
 import com.payments.orch.repo.*;
 import java.time.OffsetDateTime;
@@ -13,22 +17,98 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class EventDeliveryTest {
-  @Test void retriesTheSameEventAfterBrokerFailure() {
-    OutboxRepo repo = mock();
-    KafkaTemplate<String,String> kafka = mock();
-    var row = Outbox.builder().key(UUID.randomUUID()).topic("billpay.requested")
+  private final OutboxRepo outbox = mock();
+  private final KafkaTemplate<String, String> kafka = mock();
+  private final PaymentRepo payments = mock();
+  private final AccountM2MClient accounts = mock();
+  private final OutboxPublisher publisher = new OutboxPublisher(outbox, kafka, payments, accounts);
+
+  private Outbox pendingRequest() {
+    return Outbox.builder().key(UUID.randomUUID()).topic("billpay.requested")
         .payloadJson("same-event").state("PENDING").build();
-    when(repo.lockDue()).thenReturn(List.of(row));
+  }
+
+  private Payment reservedPayment(UUID paymentId) {
+    return Payment.builder().paymentId(paymentId).holdId(UUID.randomUUID())
+        .debtorAccountId(UUID.randomUUID()).state(PaymentState.FUNDS_HELD).build();
+  }
+
+  @Test void retriesTheSameEventAfterBrokerFailure() {
+    var row = pendingRequest();
+    var payment = reservedPayment(row.getKey());
+    when(outbox.lockDue()).thenReturn(List.of(row));
+    when(payments.findById(row.getKey())).thenReturn(Optional.of(payment));
+    when(accounts.isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId())).thenReturn(true);
     when(kafka.send(row.getTopic(), row.getKey().toString(), row.getPayloadJson()))
         .thenReturn(CompletableFuture.failedFuture(new RuntimeException("offline")))
         .thenReturn(CompletableFuture.completedFuture(null));
-    var publisher = new OutboxPublisher(repo, kafka);
     publisher.publish();
     assertEquals("PENDING", row.getState());
     assertTrue(row.getNextAttemptAt().isAfter(OffsetDateTime.now()));
     publisher.publish();
     assertEquals("PUBLISHED", row.getState());
     verify(kafka, times(2)).send(row.getTopic(), row.getKey().toString(), "same-event");
+    verify(accounts, times(2)).isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId());
+  }
+
+  @Test void quarantinesAnUncapturableHoldWithoutPublishing() {
+    var row = pendingRequest();
+    var payment = reservedPayment(row.getKey());
+    when(outbox.lockDue()).thenReturn(List.of(row));
+    when(payments.findById(row.getKey())).thenReturn(Optional.of(payment));
+
+    publisher.publish();
+
+    assertEquals("RECONCILE", row.getState());
+    assertEquals(PaymentState.FUNDS_HELD, payment.getState());
+    verify(accounts).isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId());
+    verifyNoInteractions(kafka);
+  }
+
+  @Test void defersPublicationWhenTheLedgerCannotBeReached() {
+    var row = pendingRequest();
+    var payment = reservedPayment(row.getKey());
+    when(outbox.lockDue()).thenReturn(List.of(row));
+    when(payments.findById(row.getKey())).thenReturn(Optional.of(payment));
+    when(accounts.isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId()))
+        .thenThrow(mock(FeignException.class));
+
+    publisher.publish();
+
+    assertEquals("PENDING", row.getState());
+    assertTrue(row.getNextAttemptAt().isAfter(OffsetDateTime.now()));
+    verifyNoInteractions(kafka);
+  }
+
+  @Test void closesTheRequestWithoutResendingWhenThePaymentIsAlreadyBatched() {
+    var row = pendingRequest();
+    var payment = reservedPayment(row.getKey());
+    payment.setState(PaymentState.BATCHED);
+    when(outbox.lockDue()).thenReturn(List.of(row));
+    when(payments.findById(row.getKey())).thenReturn(Optional.of(payment));
+
+    publisher.publish();
+
+    assertEquals("PUBLISHED", row.getState());
+    verifyNoInteractions(kafka, accounts);
+  }
+
+  @Test void clearsTheRejectionReasonWhenTheLedgerConfirmsCapture() throws Exception {
+    var payment = reservedPayment(UUID.randomUUID());
+    var processed = mock(ProcessedEventRepo.class);
+    var mapper = new ObjectMapper();
+    var status = new StatusConsumer(payments, processed, mapper, accounts);
+    var failure = new BillpayStatusEvent(UUID.randomUUID(), payment.getPaymentId(), UUID.randomUUID(),
+        "FAILED", "Rejected by settlement", OffsetDateTime.now());
+    when(payments.lockById(payment.getPaymentId())).thenReturn(Optional.of(payment));
+    when(accounts.releaseHold(payment.getDebtorAccountId(), payment.reservationId()))
+        .thenReturn(new HoldResponse(payment.reservationId(), null, HoldStatus.CAPTURED, null, null));
+
+    status.onMessage(mapper.writeValueAsString(failure));
+
+    assertEquals(PaymentState.POSTED, payment.getState());
+    assertNull(payment.getReason());
+    verify(processed).save(argThat(event -> failure.eventId().toString().equals(event.getEventId())));
   }
 
   @Test void lateEnqueuePreservesFinalStateAndReconcilesEarlySubmission() throws Exception {

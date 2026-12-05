@@ -9,7 +9,7 @@ import java.util.List;
 public interface OutboxRepo extends JpaRepository<Outbox, Long> {
   @org.springframework.data.jpa.repository.Query(value = """
       select o.* from outbox o
-      where o.state in ('PENDING','FAILED')
+      where o.state = 'PENDING'
         and (o.next_attempt_at is null or o.next_attempt_at <= current_timestamp)
         and not exists (select 1 from payments p where p.payment_id = o.key
                         and p.execution_date > (current_timestamp at time zone 'UTC')::date)

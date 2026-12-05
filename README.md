@@ -127,6 +127,13 @@ Run `./gradlew clean build` to build all modules. Start individual services usin
 worker simulator uses POST /api/mock/central1/pain002/{batchId} on port 8090.
 External bank settlement is unfinished in the source repositories.
 
+Deploy the account service before the payment orchestrator so the publisher can
+check whether each reservation is still capturable. The publisher leaves
+legacy `FAILED` outbox rows for reconciliation and records new rows that need
+review as `RECONCILE`. Before returning either kind of row to `PENDING`,
+confirm in the ledger and settlement records that the reservation is active
+and the payment still needs to be sent.
+
 ## Running the customer service
 
 With JDK 25 on your path or set as `JAVA_HOME`, run from the repository root.

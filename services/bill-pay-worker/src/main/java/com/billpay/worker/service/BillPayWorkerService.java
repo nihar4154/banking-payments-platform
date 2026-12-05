@@ -2,16 +2,14 @@ package com.billpay.worker.service;
 
 import com.billpay.worker.domain.Batch;
 import com.billpay.worker.domain.BatchLine;
-import com.events.billpay.*;
+import com.events.billpay.BillBatchReady;
+import com.events.billpay.BillPayEnqueued;
+import com.events.billpay.BillPayRequested;
 import com.billpay.worker.repo.BatchLineRepository;
 import com.billpay.worker.repo.BatchRepository;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,8 +23,7 @@ public class BillPayWorkerService {
 
     private final BatchRepository batches;
     private final BatchLineRepository lines;
-    private final KafkaTemplate<String, String> kafka;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final BatchEventOutbox events;
 
     @Value("${payments.topics.billpay-enqueued:billpay.enqueued}")
     private String enqueuedTopic;
@@ -71,7 +68,7 @@ public class BillPayWorkerService {
 
         log.info("Enqueued payment {} into batch {} lineNo={}", evt.getPaymentId(), batch.getBatchId(), nextLineNo);
 
-        // 2) Emit billpay.enqueued
+        // 2) Queue billpay.enqueued in the same transaction as the batch line.
         BillPayEnqueued enq = BillPayEnqueued.builder()
                 .eventId(UUID.randomUUID().toString())
                 .paymentId(evt.getPaymentId())
@@ -81,9 +78,9 @@ public class BillPayWorkerService {
                 .schemaVersion("1")
                 .channel("billpay")
                 .build();
-        send(enqueuedTopic, evt.getPaymentId(), enq);
+        events.enqueue(enqueuedTopic, evt.getPaymentId(), enq);
 
-        // 3) If threshold reached, mark batch ready and emit bill.batch.ready
+        // 3) Queue bill.batch.ready when the batch reaches its threshold.
         if (nextLineNo >= batchThreshold && "OPEN".equals(batch.getStatus())) {
             batch.setStatus("READY_EMITTED");
             batches.save(batch);
@@ -97,18 +94,8 @@ public class BillPayWorkerService {
                     .channel("billpay")
                     .build();
 
-            send(batchReadyTopic, batch.getBatchId(), ready);
-            log.info("Batch {} reached threshold {}, emitted BillBatchReady", batch.getBatchId(), batchThreshold);
-        }
-    }
-
-    private void send(String topic, UUID key, Object payload) {
-        try {
-            String json = objectMapper.writeValueAsString(payload);
-            kafka.send(topic, key.toString(), json);
-        } catch (JacksonException e) {
-            log.error("Failed to serialize event for topic {} key {}", topic, key, e);
-            throw new RuntimeException(e);
+            events.enqueue(batchReadyTopic, batch.getBatchId(), ready);
+            log.info("Batch {} reached threshold {}, queued BillBatchReady", batch.getBatchId(), batchThreshold);
         }
     }
 }
