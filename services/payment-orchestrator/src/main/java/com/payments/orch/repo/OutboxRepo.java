@@ -7,5 +7,13 @@ import java.util.List;
 
 @Repository
 public interface OutboxRepo extends JpaRepository<Outbox, Long> {
-  List<Outbox> findTop200ByStateOrderByIdAsc(String state);
+  @org.springframework.data.jpa.repository.Query(value = """
+      select o.* from outbox o
+      where o.state = 'PENDING'
+        and (o.next_attempt_at is null or o.next_attempt_at <= current_timestamp)
+        and not exists (select 1 from payments p where p.payment_id = o.key
+                        and p.execution_date > (current_timestamp at time zone 'UTC')::date)
+      order by o.id limit 200 for update of o skip locked
+      """, nativeQuery = true)
+  List<Outbox> lockDue();
 }

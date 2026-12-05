@@ -24,8 +24,11 @@ public class Outbox {
   @Column(nullable=false, columnDefinition="text")
   private String payloadJson; // Serialized event JSON (schema owned by your service)
 
+  @Column(name="next_attempt_at")
+  private OffsetDateTime nextAttemptAt;
+
   @Column(nullable=false, length=20)
-  private String state; // PENDING → PUBLISHED (or FAILED if publish attempt crashes)
+  private String state;
 
   @Column(name="created_at", nullable=false)
   private OffsetDateTime createdAt;

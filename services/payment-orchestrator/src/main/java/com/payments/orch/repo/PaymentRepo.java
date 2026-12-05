@@ -16,7 +16,16 @@ public interface PaymentRepo extends JpaRepository<Payment, UUID> {
       PaymentState state, java.time.LocalDate date);
 
   Optional<Payment> findByIdempotencyKey(String idemKey);
-  List<Payment> findAllByBatchId(UUID batchId);
+  @Modifying
+  @Query("update Payment p set p.state = SUBMITTED, p.updatedAt = CURRENT_TIMESTAMP where p.batchId = ?1 and p.state = BATCHED")
+  int markBatchSubmitted(UUID batchId);
+
+  @Modifying
+  @Query("""
+      update Payment p set p.state = RECONCILE, p.reason = ?2, p.updatedAt = CURRENT_TIMESTAMP
+      where p.paymentId = ?1 and p.state = FUNDS_HELD
+      """)
+  int markReconciliationRequired(UUID paymentId, String reason);
 
   @Modifying
   @Query("update Payment p set p.state=?2, p.updatedAt=current_timestamp where p.paymentId=?1")
