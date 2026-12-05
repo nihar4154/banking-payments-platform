@@ -127,12 +127,19 @@ Run `./gradlew clean build` to build all modules. Start individual services usin
 worker simulator uses POST /api/mock/central1/pain002/{batchId} on port 8090.
 External bank settlement is unfinished in the source repositories.
 
-Deploy the account service before the payment orchestrator so the publisher can
-check whether each reservation is still capturable. The publisher leaves
-legacy `FAILED` outbox rows for reconciliation and records new rows that need
-review as `RECONCILE`. Before returning either kind of row to `PENDING`,
-confirm in the ledger and settlement records that the reservation is active
-and the payment still needs to be sent.
+Deploy the account service before the payment orchestrator. The publisher
+protects each payment hold from expiry before dispatch. Confirm the status of
+payments already dispatched by earlier versions against the ledger and settlement
+records before acting on their holds.
+
+Legacy `FAILED` outbox rows require reconciliation. A payment whose reservation
+cannot be protected now reports `RECONCILE` in the payment API. A confirmed
+batch assignment and its settlement outcome can advance that payment through the
+usual event handlers. If reconciliation confirms that it was never submitted and
+the ledger has no captured or live hold, mark the payment `FAILED` with the
+reconciliation reason and retire its outbox row in the same database transaction.
+Before replaying a legacy row, confirm that settlement has no submission and the
+hold is still capturable.
 
 ## Running the customer service
 

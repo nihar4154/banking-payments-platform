@@ -25,6 +25,7 @@ public class EnqueuedConsumer {
   private final PaymentRepo paymentRepo;
   private final ProcessedEventRepo processed;
   private final ObjectMapper om;
+  private final SettlementStatusService statuses;
 
   @KafkaListener(topics="billpay.enqueued", groupId="${spring.kafka.consumer.group-id}")
   @Transactional
@@ -37,10 +38,15 @@ public class EnqueuedConsumer {
       throw new IllegalStateException("Payment already belongs to another batch");
     }
     p.setBatchId(evt.getBatchId());
-    if (p.getState() == PaymentState.FUNDS_HELD || p.getState() == PaymentState.BATCHED) {
+    if (p.getState() == PaymentState.RECONCILE) {
+      p.setReason(null);
+    }
+    if (p.getState() == PaymentState.FUNDS_HELD || p.getState() == PaymentState.BATCHED
+        || p.getState() == PaymentState.RECONCILE) {
       p.setState(submitted ? PaymentState.SUBMITTED : PaymentState.BATCHED);
     }
     p.setUpdatedAt(OffsetDateTime.now());
+    statuses.reconcileAssignedBatch(p);
 
     processed.save(ProcessedEvent.builder()
         .handler("enqueued")

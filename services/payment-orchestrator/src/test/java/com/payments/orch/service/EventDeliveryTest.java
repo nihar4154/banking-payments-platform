@@ -38,7 +38,7 @@ class EventDeliveryTest {
     var payment = reservedPayment(row.getKey());
     when(outbox.lockDue()).thenReturn(List.of(row));
     when(payments.findById(row.getKey())).thenReturn(Optional.of(payment));
-    when(accounts.isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId())).thenReturn(true);
+    when(accounts.protectHoldForSettlement(payment.getDebtorAccountId(), payment.reservationId())).thenReturn(true);
     when(kafka.send(row.getTopic(), row.getKey().toString(), row.getPayloadJson()))
         .thenReturn(CompletableFuture.failedFuture(new RuntimeException("offline")))
         .thenReturn(CompletableFuture.completedFuture(null));
@@ -48,7 +48,7 @@ class EventDeliveryTest {
     publisher.publish();
     assertEquals("PUBLISHED", row.getState());
     verify(kafka, times(2)).send(row.getTopic(), row.getKey().toString(), "same-event");
-    verify(accounts, times(2)).isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId());
+    verify(accounts, times(2)).protectHoldForSettlement(payment.getDebtorAccountId(), payment.reservationId());
   }
 
   @Test void quarantinesAnUncapturableHoldWithoutPublishing() {
@@ -60,8 +60,8 @@ class EventDeliveryTest {
     publisher.publish();
 
     assertEquals("RECONCILE", row.getState());
-    assertEquals(PaymentState.FUNDS_HELD, payment.getState());
-    verify(accounts).isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId());
+    verify(payments).markReconciliationRequired(eq(payment.getPaymentId()), contains("reconciliation"));
+    verify(accounts).protectHoldForSettlement(payment.getDebtorAccountId(), payment.reservationId());
     verifyNoInteractions(kafka);
   }
 
@@ -70,7 +70,7 @@ class EventDeliveryTest {
     var payment = reservedPayment(row.getKey());
     when(outbox.lockDue()).thenReturn(List.of(row));
     when(payments.findById(row.getKey())).thenReturn(Optional.of(payment));
-    when(accounts.isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId()))
+    when(accounts.protectHoldForSettlement(payment.getDebtorAccountId(), payment.reservationId()))
         .thenThrow(mock(FeignException.class));
 
     publisher.publish();
@@ -97,8 +97,10 @@ class EventDeliveryTest {
     var payment = reservedPayment(UUID.randomUUID());
     var processed = mock(ProcessedEventRepo.class);
     var mapper = new ObjectMapper();
-    var status = new StatusConsumer(payments, processed, mapper, accounts);
-    var failure = new BillpayStatusEvent(UUID.randomUUID(), payment.getPaymentId(), UUID.randomUUID(),
+    var statuses = new SettlementStatusService(mock(), processed, accounts, mapper);
+    var status = new StatusConsumer(payments, statuses, mapper);
+    payment.setBatchId(UUID.randomUUID());
+    var failure = new BillpayStatusEvent(UUID.randomUUID(), payment.getPaymentId(), payment.getBatchId(),
         "FAILED", "Rejected by settlement", OffsetDateTime.now());
     when(payments.lockById(payment.getPaymentId())).thenReturn(Optional.of(payment));
     when(accounts.releaseHold(payment.getDebtorAccountId(), payment.reservationId()))
@@ -111,6 +113,62 @@ class EventDeliveryTest {
     verify(processed).save(argThat(event -> failure.eventId().toString().equals(event.getEventId())));
   }
 
+  @Test void ignoresARejectionFromAnotherBatchThenCapturesTheAssignedBatch() {
+    var mapper = new ObjectMapper();
+    var deferred = mock(DeferredPaymentStatusRepo.class);
+    var processed = mock(ProcessedEventRepo.class);
+    var status = new StatusConsumer(payments, new SettlementStatusService(deferred, processed, accounts, mapper), mapper);
+    var payment = reservedPayment(UUID.randomUUID());
+    payment.setState(PaymentState.BATCHED);
+    payment.setBatchId(UUID.randomUUID());
+    when(payments.lockById(payment.getPaymentId())).thenReturn(Optional.of(payment));
+
+    var unrelatedFailure = new BillpayStatusEvent(UUID.randomUUID(), payment.getPaymentId(), UUID.randomUUID(),
+        "FAILED", "Another batch failed", OffsetDateTime.now());
+    status.onMessage(mapper.writeValueAsString(unrelatedFailure));
+    assertEquals(PaymentState.BATCHED, payment.getState());
+    verifyNoInteractions(accounts, deferred);
+
+    var posted = new BillpayStatusEvent(UUID.randomUUID(), payment.getPaymentId(), payment.getBatchId(),
+        "POSTED", null, OffsetDateTime.now());
+    status.onMessage(mapper.writeValueAsString(posted));
+    assertEquals(PaymentState.POSTED, payment.getState());
+    verify(accounts).capture(payment.getDebtorAccountId(), payment.reservationId());
+  }
+
+  @Test void defersAnEarlyOutcomeUntilTheAssignedBatchArrives() throws Exception {
+    var mapper = new ObjectMapper();
+    var deferred = mock(DeferredPaymentStatusRepo.class);
+    var processed = mock(ProcessedEventRepo.class);
+    var statuses = new SettlementStatusService(deferred, processed, accounts, mapper);
+    var status = new StatusConsumer(payments, statuses, mapper);
+    var enqueued = new EnqueuedConsumer(mock(), payments, processed, mapper, statuses);
+    var payment = reservedPayment(UUID.randomUUID());
+    payment.setState(PaymentState.RECONCILE);
+    payment.setReason("Reconciliation is required");
+    var batch = UUID.randomUUID();
+    var posted = new BillpayStatusEvent(UUID.randomUUID(), payment.getPaymentId(), batch,
+        "POSTED", null, OffsetDateTime.now());
+    String payload = mapper.writeValueAsString(posted);
+    when(payments.lockById(payment.getPaymentId())).thenReturn(Optional.of(payment));
+    when(deferred.findForBatch(payment.getPaymentId(), batch)).thenReturn(List.of(payload));
+
+    status.onMessage(payload);
+
+    assertEquals(PaymentState.RECONCILE, payment.getState());
+    verify(deferred).record(posted, payload);
+    verifyNoInteractions(accounts);
+
+    var assignment = BillPayEnqueued.builder().paymentId(payment.getPaymentId()).batchId(batch)
+        .eventId("assignment").build();
+    enqueued.onMessage(mapper.writeValueAsString(assignment));
+
+    assertEquals(PaymentState.POSTED, payment.getState());
+    assertNull(payment.getReason());
+    verify(accounts).capture(payment.getDebtorAccountId(), payment.reservationId());
+    verify(deferred).deleteByPayment(payment.getPaymentId());
+  }
+
   @Test void lateEnqueuePreservesFinalStateAndReconcilesEarlySubmission() throws Exception {
     BatchSubmissionRepo batches = mock();
     PaymentRepo payments = mock();
@@ -118,7 +176,7 @@ class EventDeliveryTest {
     var mapper = new ObjectMapper();
     var batch = UUID.randomUUID();
     var id = UUID.randomUUID();
-    var listener = new EnqueuedConsumer(batches, payments, processed, mapper);
+    var listener = new EnqueuedConsumer(batches, payments, processed, mapper, mock());
     var payment = Payment.builder().paymentId(id).state(PaymentState.FUNDS_HELD).build();
     when(payments.lockById(id)).thenReturn(Optional.of(payment));
     when(batches.record(batch, false)).thenReturn(true);

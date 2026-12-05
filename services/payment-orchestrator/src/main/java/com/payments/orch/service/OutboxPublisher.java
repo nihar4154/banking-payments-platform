@@ -55,7 +55,7 @@ public class OutboxPublisher {
         return;
       }
       if (state == PaymentState.FUNDS_HELD
-          && accounts.isHoldCapturable(payment.getDebtorAccountId(), payment.reservationId())) {
+          && accounts.protectHoldForSettlement(payment.getDebtorAccountId(), payment.reservationId())) {
         kafka.send(row.getTopic(), row.getKey().toString(), row.getPayloadJson()).get(10, TimeUnit.SECONDS);
         complete(row, "PUBLISHED");
         return;
@@ -64,6 +64,10 @@ public class OutboxPublisher {
 
     log.warn("Payment event needs reservation or settlement reconciliation id={} key={}", row.getId(), row.getKey());
     complete(row, "RECONCILE");
+    if (payment != null && payment.getState() == PaymentState.FUNDS_HELD) {
+      payments.markReconciliationRequired(payment.getPaymentId(),
+          "The ledger could not confirm a capturable reservation. Settlement reconciliation is required.");
+    }
   }
 
   private void complete(Outbox row, String state) {
