@@ -58,7 +58,7 @@ class LedgerPostingTest {
         Callable<HoldResponse> reserve = () -> {
             start.await();
             try { return service.createHold(id, hold("CAD")); }
-            catch (IllegalArgumentException insufficient) { return null; }
+            catch (com.commons.exception.InsufficientFundsException insufficient) { return null; }
         };
         try (var threads = Executors.newFixedThreadPool(2)) {
             var first = threads.submit(reserve);
@@ -132,6 +132,24 @@ class LedgerPostingTest {
             return true;
         } catch (ConflictException conflict) {
             return false;
+        }
+    }
+
+    @Test void writeScopedCustomerCanAuthorizePaymentsOnlyForTheirOwnAccount() {
+        UUID id = account(AccountStatus.ACTIVE).getId();
+        when(caller.hasScope("admin:accounts")).thenReturn(false);
+        try {
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                    "owner", "", "SCOPE_fdx:accounts.write"));
+            when(caller.customerId()).thenReturn(Optional.of("owner"));
+            assertDoesNotThrow(() -> controller.authorizePayment(id));
+            when(caller.customerId()).thenReturn(Optional.of("different-owner"));
+            assertThrows(OwnerAccessDeniedException.class, () -> controller.authorizePayment(id));
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                    "owner", "", "SCOPE_fdx:accounts.read"));
+            assertThrows(AuthorizationDeniedException.class, () -> controller.authorizePayment(id));
+        } finally {
+            SecurityContextHolder.clearContext();
         }
     }
 

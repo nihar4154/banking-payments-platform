@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.*;
 )
 public interface AccountClient {
 
+    @GetMapping("/api/v1/accounts/{id}/payment-authorization")
+    void authorizePayment(@PathVariable("id") UUID id);
+
     @GetMapping("/api/v1/accounts/{id}/owner")
     com.account.dto.AccountOwnerResponse owner(@PathVariable("id") UUID id);
 

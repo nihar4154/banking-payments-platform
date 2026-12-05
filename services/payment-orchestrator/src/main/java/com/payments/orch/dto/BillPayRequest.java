@@ -6,10 +6,10 @@ import java.util.UUID;
 
 public record BillPayRequest(
   @NotNull UUID debtorAccountId,
-  @NotBlank String billerReferenceNumber,
-  @NotBlank String invoiceReference,
+  @NotBlank @Size(max=64) String billerReferenceNumber,
+  @NotBlank @Size(max=128) String invoiceReference,
   @NotBlank String executionDate,          // yyyy-MM-dd
-  @NotNull  AmountDto amount,
+  @NotNull @jakarta.validation.Valid AmountDto amount,
   String note
  
 ) {}

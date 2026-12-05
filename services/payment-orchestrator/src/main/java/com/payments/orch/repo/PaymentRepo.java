@@ -8,6 +8,13 @@ import java.util.*;
 
 @Repository
 public interface PaymentRepo extends JpaRepository<Payment, UUID> {
+  @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("select p from Payment p where p.paymentId = ?1")
+  Optional<Payment> lockById(UUID id);
+
+  List<Payment> findTop100ByStateAndExecutionDateLessThanEqualOrderByUpdatedAtAsc(
+      PaymentState state, java.time.LocalDate date);
+
   Optional<Payment> findByIdempotencyKey(String idemKey);
   List<Payment> findAllByBatchId(UUID batchId);
 

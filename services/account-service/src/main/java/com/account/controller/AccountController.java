@@ -94,10 +94,16 @@ public class AccountController {
         return new AccountOwnerResponse(id, customerId);
     }
 
+    @GetMapping("/accounts/{id}/payment-authorization")
+    @PreAuthorize("hasAuthority('SCOPE_fdx:accounts.write')")
+    public void authorizePayment(@PathVariable("id") UUID id) {
+        service.getCustomerIdForAccount(id);
+    }
+
     /* ---------------- Holds ---------------- */
 
     @PostMapping("/accounts/{id}/holds")
-    @PreAuthorize("hasAuthority('SCOPE_fdx:accounts.write')")
+    @PreAuthorize("hasAnyAuthority('SCOPE_fdx:accounts.write','SCOPE_admin:accounts')")
     public ResponseEntity<HoldResponse> placeHold(
             @PathVariable("id") UUID id,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,

@@ -31,7 +31,7 @@ public class OutboxPublisher {
     for (var row: batch) {
       try {
         var payment = payments.findById(row.getKey()).orElse(null);
-        if (payment == null || !accounts.protectHoldForSettlement(payment.getDebtorAccountId(), payment.getPaymentId())) {
+        if (payment == null || !accounts.protectHoldForSettlement(payment.getDebtorAccountId(), payment.reservationId())) {
           row.setState("RECONCILE");
           row.setUpdatedAt(OffsetDateTime.now());
           log.warn("Payment event requires reservation reconciliation id={} key={}", row.getId(), row.getKey());
