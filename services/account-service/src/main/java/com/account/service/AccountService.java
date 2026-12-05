@@ -305,19 +305,6 @@ public class AccountService {
 		return new HoldResponse(h.getId(), h.getAmount(), h.getStatus(), h.getCreatedAt(), h.getReleaseAt());
 	}
 
-    @Transactional(readOnly = true)
-    public boolean isHoldCapturable(UUID accountId, UUID holdId) {
-        return holdRepo.findByAccountIdAndId(accountId, holdId)
-                .filter(AccountService::isCapturable)
-                .isPresent();
-    }
-
-    private static boolean isCapturable(AccountHold hold) {
-        return hold.getStatus() == HoldStatus.ACTIVE
-                && hold.getReleaseAt() != null
-                && hold.getReleaseAt().isAfter(LocalDateTime.now(ZoneOffset.UTC));
-    }
-
     @Transactional
     public boolean protectHoldForSettlement(UUID accountId, UUID holdId) {
         accountRepo.lockById(accountId).orElseThrow();
