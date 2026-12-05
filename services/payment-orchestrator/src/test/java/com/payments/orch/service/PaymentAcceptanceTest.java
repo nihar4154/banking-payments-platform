@@ -54,6 +54,35 @@ class PaymentAcceptanceTest {
     verify(outbox).save(any());
   }
 
+  @Test void replaysPreUpgradePaymentsWithAnOriginalNote() {
+    var id = UUID.randomUUID();
+    var legacy = Payment.builder().paymentId(id).holdId(id).debtorAccountId(account)
+        .billerRefNumber("utility").invoiceReference("invoice").executionDate(today).amountValue(BigDecimal.TEN)
+        .amountCcy("CAD").state(PaymentState.POSTED).build();
+    when(payments.findByIdempotencyKey("legacy")).thenReturn(Optional.of(legacy));
+    var request = new BillPayRequest(account, "utility", "invoice", today.toString(),
+        new AmountDto(BigDecimal.TEN, "CAD"), "Original note");
+
+    assertEquals(id, api.acceptBillPay(request, "legacy").paymentId());
+    verify(userAccounts).authorizePayment(account);
+    verify(userAccounts, never()).owner(account);
+    verifyNoInteractions(accounts, outbox);
+    assertThrows(ConflictException.class, () -> api.acceptBillPay(request("different", today), "legacy"));
+  }
+
+  @Test void rejectsANoteChangeOnAnIntentThatRecordedNoNote() {
+    var id = UUID.randomUUID();
+    var intent = Payment.builder().paymentId(id).debtorAccountId(account).noteRecorded(true)
+        .billerRefNumber("utility").invoiceReference("invoice").executionDate(today).amountValue(BigDecimal.TEN)
+        .amountCcy("CAD").state(PaymentState.FAILED).build();
+    when(payments.findByIdempotencyKey("current")).thenReturn(Optional.of(intent));
+    var changed = new BillPayRequest(account, "utility", "invoice", today.toString(),
+        new AmountDto(BigDecimal.TEN, "CAD"), "Changed note");
+
+    assertThrows(ConflictException.class, () -> api.acceptBillPay(changed, "current"));
+    verifyNoInteractions(accounts, outbox);
+  }
+
   @Test void scheduledPaymentWaitsUntilExecutionDate() {
     var id = UUID.randomUUID();
     var p = Payment.builder().paymentId(id).state(PaymentState.PENDING_HOLD)

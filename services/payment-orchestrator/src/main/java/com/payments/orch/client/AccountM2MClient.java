@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
         configuration = com.payments.orch.security.FeignM2MOAuth2Config.class
 )
 public interface AccountM2MClient {
-      @PostMapping("/api/v1/accounts/{id}/holds")
+      @PostMapping("/api/v1/accounts/{id}/payment-holds")
       HoldResponse reserve(@PathVariable("id") UUID accountId,
                            @RequestHeader("Idempotency-Key") String key,
                            @RequestBody CreateHoldRequest request);

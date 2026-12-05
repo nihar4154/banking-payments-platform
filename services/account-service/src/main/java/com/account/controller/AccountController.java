@@ -94,6 +94,12 @@ public class AccountController {
         return new AccountOwnerResponse(id, customerId);
     }
 
+    @GetMapping("/accounts/{id}/payment-authorization")
+    @PreAuthorize("hasAuthority('SCOPE_fdx:accounts.write')")
+    public void authorizePayment(@PathVariable("id") UUID id) {
+        service.getCustomerIdForAccount(id);
+    }
+
     /* ---------------- Holds ---------------- */
 
     @PostMapping("/accounts/{id}/holds")

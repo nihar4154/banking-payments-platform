@@ -24,7 +24,7 @@ public class BillPayOrchestrator {
   private final PaymentReservation reservations;
 
   public PaymentAcceptedResponse acceptBillPay(BillPayRequest request, String key) {
-    accounts.owner(request.debtorAccountId());
+    accounts.authorizePayment(request.debtorAccountId());
     Payment intent = payments.findByIdempotencyKey(key).orElseGet(() -> register(request, key));
     if (!intent.getDebtorAccountId().equals(request.debtorAccountId())
         || !intent.getBillerRefNumber().equals(request.billerReferenceNumber())
@@ -32,7 +32,7 @@ public class BillPayOrchestrator {
         || !intent.getExecutionDate().toString().equals(request.executionDate())
         || intent.getAmountValue().compareTo(request.amount().value()) != 0
         || !intent.getAmountCcy().equals(request.amount().currency())
-        || !Objects.equals(intent.getNote(), request.note())) {
+        || (intent.isNoteRecorded() && !Objects.equals(intent.getNote(), request.note()))) {
       throw new ConflictException("Idempotency key already used for different payment instructions");
     }
     if (intent.getState() == PaymentState.PENDING_HOLD) {
@@ -50,7 +50,7 @@ public class BillPayOrchestrator {
         .debtorAccountId(request.debtorAccountId()).billerRefNumber(request.billerReferenceNumber())
         .invoiceReference(request.invoiceReference()).executionDate(LocalDate.parse(request.executionDate()))
         .amountValue(request.amount().value()).amountCcy(request.amount().currency())
-        .note(request.note()).idempotencyKey(key).createdAt(now).updatedAt(now).build();
+        .note(request.note()).noteRecorded(true).idempotencyKey(key).createdAt(now).updatedAt(now).build();
     try {
       // Commit the intent before the first call that can reserve money.
       return payments.saveAndFlush(intent);
