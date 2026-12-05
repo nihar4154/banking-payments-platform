@@ -32,6 +32,9 @@ public class Payment {
   @Column(columnDefinition="text")
   private String note;
 
+  @Column(name = "note_recorded", nullable = false)
+  private boolean noteRecorded;
+
   public UUID reservationId() {
     // Rows written by an older orchestrator during a rolling deployment use the payment ID.
     return holdId == null ? paymentId : holdId;

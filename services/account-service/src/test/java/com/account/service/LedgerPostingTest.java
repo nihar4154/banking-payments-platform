@@ -3,16 +3,20 @@ package com.account.service;
 import com.account.controller.AccountController;
 import com.account.dto.*;
 import com.account.model.Account;
+import com.account.repository.AccountHoldRepository;
 import com.account.repository.AccountRepository;
 import com.account.repository.TransactionRepository;
 import com.commons.exception.ConflictException;
+import com.commons.exception.OwnerAccessDeniedException;
 import com.commons.exception.ValidationException;
 import com.commons.security.CurrentUser;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,7 +24,9 @@ import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:ledger", "spring.datasource.username=sa",
@@ -30,6 +36,8 @@ class LedgerPostingTest {
     @Autowired AccountService service;
     @Autowired AccountController controller;
     @Autowired AccountRepository accounts;
+    @Autowired AccountHoldRepository holds;
+    @MockitoSpyBean TransactionService transactionService;
     @Autowired TransactionRepository transactions;
     @MockitoBean CurrentUser caller;
 
@@ -67,26 +75,77 @@ class LedgerPostingTest {
         }
     }
 
-    @Test void capturableLookupRequiresPostingAuthorityAndAValidHoldOnTheAccount() {
+    @Test void paymentHoldSurvivesCustomerReleaseAndExpiryAfterDispatch() {
         UUID id = account(AccountStatus.ACTIVE).getId();
-        UUID otherAccount = account(AccountStatus.ACTIVE).getId();
-        var activeHold = service.createHold(id, hold("CAD"));
-        var expiredRequest = new CreateHoldRequest(BigDecimal.ONE, "BILLPAY",
-                LocalDateTime.now(ZoneOffset.UTC).minusDays(1), UUID.randomUUID().toString(), "CAD");
-        var expiredHold = service.createHold(otherAccount, expiredRequest);
+        var hold = service.createPaymentHold(id, hold("CAD"));
+        when(caller.hasScope("admin:accounts")).thenReturn(false);
+        when(caller.customerId()).thenReturn(Optional.of("owner"));
+        assertThrows(OwnerAccessDeniedException.class, () -> service.releaseHold(id, hold.holdId(), "manual_release"));
+
+        var regular = service.createHold(id, new CreateHoldRequest(BigDecimal.ONE, "BILLPAY",
+                null, UUID.randomUUID().toString(), "CAD"));
+        assertEquals(HoldStatus.RELEASED, service.releaseHold(id, regular.holdId(), "manual_release").status());
+
+        assertTrue(service.protectHoldForSettlement(id, hold.holdId()));
+        assertTrue(service.protectHoldForSettlement(id, hold.holdId()));
+        var protectedHold = holds.findById(hold.holdId()).orElseThrow();
+        protectedHold.setReleaseAt(LocalDateTime.now(ZoneOffset.UTC).minusDays(1));
+        holds.saveAndFlush(protectedHold);
+        holds.expireDue(HoldStatus.ACTIVE, HoldStatus.EXPIRED, LocalDateTime.now(ZoneOffset.UTC));
+        assertEquals(HoldStatus.ACTIVE, holds.findById(hold.holdId()).orElseThrow().getStatus());
+        service.captureHold(id, hold.holdId());
+        assertEquals(HoldStatus.CAPTURED, holds.findById(hold.holdId()).orElseThrow().getStatus());
+    }
+
+    @Test void concurrentCreditsToDifferentAccountsReturnAReferenceConflictAndPostOnce() throws Exception {
+        UUID first = account(AccountStatus.ACTIVE).getId();
+        UUID second = account(AccountStatus.ACTIVE).getId();
+        var request = new CreditRequest(BigDecimal.TEN, "deposit", UUID.randomUUID().toString());
+        var twoReads = new CyclicBarrier(2);
+        var calls = new AtomicInteger();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            if (calls.getAndIncrement() < 2) {
+                twoReads.await(10, TimeUnit.SECONDS);
+            }
+            return result;
+        }).when(transactionService).findFunding(request.fundingReference());
+
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var firstResult = threads.submit(() -> creditAttempt(first, request));
+            var secondResult = threads.submit(() -> creditAttempt(second, request));
+            assertTrue(firstResult.get(15, TimeUnit.SECONDS) ^ secondResult.get(15, TimeUnit.SECONDS));
+        }
+        var balance = accounts.findById(first).orElseThrow().getBalance()
+                .add(accounts.findById(second).orElseThrow().getBalance());
+        assertEquals(0, new BigDecimal("210").compareTo(balance));
+    }
+
+    private boolean creditAttempt(UUID id, CreditRequest request) {
+        try {
+            service.credit(id, request, null);
+            return true;
+        } catch (ConflictException conflict) {
+            return false;
+        }
+    }
+
+    @Test void writeScopedCustomerCanAuthorizePaymentsOnlyForTheirOwnAccount() {
+        UUID id = account(AccountStatus.ACTIVE).getId();
+        when(caller.hasScope("admin:accounts")).thenReturn(false);
         try {
             SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
                     "owner", "", "SCOPE_fdx:accounts.write"));
-            assertThrows(AuthorizationDeniedException.class, () -> controller.isHoldCapturable(id, activeHold.holdId()));
-
+            when(caller.customerId()).thenReturn(Optional.of("owner"));
+            assertDoesNotThrow(() -> controller.authorizePayment(id));
+            when(caller.customerId()).thenReturn(Optional.of("different-owner"));
+            assertThrows(OwnerAccessDeniedException.class, () -> controller.authorizePayment(id));
             SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
-                    "posting", "", "SCOPE_admin:accounts"));
-            assertTrue(controller.isHoldCapturable(id, activeHold.holdId()));
-            assertFalse(controller.isHoldCapturable(otherAccount, activeHold.holdId()));
-            assertFalse(controller.isHoldCapturable(otherAccount, expiredHold.holdId()));
-            service.captureHold(id, activeHold.holdId());
-            assertFalse(controller.isHoldCapturable(id, activeHold.holdId()));
-        } finally { SecurityContextHolder.clearContext(); }
+                    "owner", "", "SCOPE_fdx:accounts.read"));
+            assertThrows(AuthorizationDeniedException.class, () -> controller.authorizePayment(id));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test void validatesAccountAndFundingAuthority() {

@@ -20,10 +20,13 @@ import org.springframework.web.bind.annotation.*;
 )
 public interface AccountClient {
 
+    @GetMapping("/api/v1/accounts/{id}/payment-authorization")
+    void authorizePayment(@PathVariable("id") UUID id);
+
     @GetMapping("/api/v1/accounts/{id}/owner")
     com.account.dto.AccountOwnerResponse owner(@PathVariable("id") UUID id);
 
-    @PostMapping("/api/v1/accounts/{id}/holds")
+    @PostMapping("/api/v1/accounts/{id}/payment-holds")
     HoldResponse placeHold(
             @PathVariable("id") UUID id,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
