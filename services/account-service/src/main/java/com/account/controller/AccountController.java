@@ -112,6 +112,22 @@ public class AccountController {
         return ResponseEntity.status(HttpStatus.CREATED).body(resp);
     }
 
+    @PostMapping("/accounts/{id}/payment-holds")
+    @PreAuthorize("hasAnyAuthority('SCOPE_fdx:accounts.write','SCOPE_admin:accounts')")
+    public ResponseEntity<HoldResponse> placePaymentHold(
+            @PathVariable("id") UUID id,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody CreateHoldRequest request) {
+        var hold = service.createPaymentHold(id, request.withIdempotencyKey(idempotencyKey));
+        return ResponseEntity.status(HttpStatus.CREATED).body(hold);
+    }
+
+    @PostMapping("/accounts/{id}/holds/{holdId}/protect-for-settlement")
+    @PreAuthorize("hasAuthority('SCOPE_admin:accounts')")
+    public boolean protectHoldForSettlement(@PathVariable("id") UUID id, @PathVariable("holdId") UUID holdId) {
+        return service.protectHoldForSettlement(id, holdId);
+    }
+
     @PostMapping("/accounts/{id}/holds/{holdId}/release")
     @PreAuthorize("hasAnyAuthority('SCOPE_fdx:accounts.write','SCOPE_admin:accounts')")
     public ResponseEntity<HoldResponse> releaseHold(

@@ -1,7 +1,9 @@
 package com.payments.orch.service;
 
+import com.payments.orch.client.AccountM2MClient;
 import com.payments.orch.domain.Outbox;
 import com.payments.orch.repo.OutboxRepo;
+import com.payments.orch.repo.PaymentRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -19,6 +21,8 @@ public class OutboxPublisher {
 
   private final OutboxRepo outboxRepo;
   private final KafkaTemplate<String,String> kafka;
+  private final PaymentRepo payments;
+  private final AccountM2MClient accounts;
 
   @Scheduled(fixedDelayString = "${outbox.publish.fixedDelayMs:5000}")
   @Transactional
@@ -26,6 +30,13 @@ public class OutboxPublisher {
     List<Outbox> batch = outboxRepo.findTop200ByStateOrderByIdAsc("PENDING");
     for (var row: batch) {
       try {
+        var payment = payments.findById(row.getKey()).orElse(null);
+        if (payment == null || !accounts.protectHoldForSettlement(payment.getDebtorAccountId(), payment.getPaymentId())) {
+          row.setState("RECONCILE");
+          row.setUpdatedAt(OffsetDateTime.now());
+          log.warn("Payment event requires reservation reconciliation id={} key={}", row.getId(), row.getKey());
+          continue;
+        }
         kafka.send(row.getTopic(), row.getKey().toString(), row.getPayloadJson()).get();
         row.setState("PUBLISHED");
       } catch (Exception e) {

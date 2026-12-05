@@ -23,7 +23,7 @@ public interface AccountHoldRepository extends JpaRepository<AccountHold, UUID> 
 
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.transaction.annotation.Transactional
-    @Query("update AccountHold h set h.status = :expired, h.updatedAt = :cutoff where h.status = :active and h.releaseAt <= :cutoff")
+    @Query("update AccountHold h set h.status = :expired, h.updatedAt = :cutoff where h.status = :active and h.protectedForSettlement = false and h.releaseAt <= :cutoff")
     int expireDue(HoldStatus active, HoldStatus expired, LocalDateTime cutoff);
 
 }
