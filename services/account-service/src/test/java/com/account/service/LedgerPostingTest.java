@@ -82,9 +82,14 @@ class LedgerPostingTest {
         when(caller.customerId()).thenReturn(Optional.of("owner"));
         assertThrows(OwnerAccessDeniedException.class, () -> service.releaseHold(id, hold.holdId(), "manual_release"));
 
-        var regular = service.createHold(id, new CreateHoldRequest(BigDecimal.ONE, "BILLPAY",
+        var regular = service.createHold(id, new CreateHoldRequest(BigDecimal.ONE, "manual",
                 null, UUID.randomUUID().toString(), "CAD"));
         assertEquals(HoldStatus.RELEASED, service.releaseHold(id, regular.holdId(), "manual_release").status());
+
+        var legacy = service.createHold(id, new CreateHoldRequest(BigDecimal.ONE, "BILLPAY",
+                null, UUID.randomUUID().toString(), "CAD"));
+        assertThrows(OwnerAccessDeniedException.class, () -> service.releaseHold(id, legacy.holdId(), "manual_release"));
+        assertTrue(service.protectHoldForSettlement(id, legacy.holdId()));
 
         assertTrue(service.protectHoldForSettlement(id, hold.holdId()));
         assertTrue(service.protectHoldForSettlement(id, hold.holdId()));

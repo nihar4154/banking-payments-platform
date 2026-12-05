@@ -232,7 +232,8 @@ public class AccountService {
 
 	@Transactional(propagation = Propagation.REQUIRED)
 	public HoldResponse createHold(UUID accountId, CreateHoldRequest r) {
-        return createHold(accountId, r, false);
+        // Older payment orchestrators use the general hold endpoint with the BILLPAY reason.
+        return createHold(accountId, r, "BILLPAY".equals(r.reason()));
     }
 
     @Transactional
