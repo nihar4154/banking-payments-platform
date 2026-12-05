@@ -7,11 +7,14 @@ import com.payments.orch.domain.Payment;
 import com.payments.orch.domain.PaymentState;
 import com.payments.orch.domain.ProcessedEvent;
 import com.payments.orch.repo.DeferredPaymentStatusRepo;
+import com.payments.orch.repo.PaymentRepo;
 import com.payments.orch.repo.ProcessedEventRepo;
 import java.time.OffsetDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -20,13 +23,14 @@ import tools.jackson.databind.ObjectMapper;
 public class SettlementStatusService {
   private final DeferredPaymentStatusRepo deferred;
   private final ProcessedEventRepo processed;
+  private final PaymentRepo payments;
   private final AccountM2MClient accounts;
   private final ObjectMapper mapper;
+  private final TransactionOperations transactions;
 
-  // Status and assignment consumers call these methods while holding the same payment row lock.
+  // Status ingestion, assignment, and settlement take the same payment row lock.
   void receive(Payment payment, BillpayStatusEvent event, String message) {
-    if (payment.getState() == PaymentState.POSTED || payment.getState() == PaymentState.FAILED
-        || processed.existsByHandlerAndEventId("status", event.eventId().toString())) {
+    if (isTerminal(payment) || processed.existsByHandlerAndEventId("status", event.eventId().toString())) {
       return;
     }
     if (payment.getState() == PaymentState.PENDING_HOLD) {
@@ -35,21 +39,48 @@ public class SettlementStatusService {
     if (event.batchId() == null || !("POSTED".equalsIgnoreCase(event.status()) || "FAILED".equalsIgnoreCase(event.status()))) {
       throw new IllegalArgumentException("Settlement status requires a batch and a supported outcome");
     }
-    if (payment.getBatchId() == null) {
+    if (payment.getBatchId() == null || payment.getBatchId().equals(event.batchId())) {
       deferred.record(event, message);
-    } else if (payment.getBatchId().equals(event.batchId())) {
-      apply(payment, event);
     } else {
       log.warn("Ignoring settlement outcome for a different batch paymentId={} assignedBatchId={} eventBatchId={}",
           payment.getPaymentId(), payment.getBatchId(), event.batchId());
     }
   }
 
-  void reconcileAssignedBatch(Payment payment) {
-    for (String message : deferred.findForBatch(payment.getPaymentId(), payment.getBatchId())) {
-      receive(payment, mapper.readValue(message, BillpayStatusEvent.class), message);
+  void discardOtherBatches(Payment payment) {
+    deferred.discardOtherBatches(payment.getPaymentId(), payment.getBatchId());
+  }
+
+  @Scheduled(fixedDelayString = "${payments.settlement-status.delay-ms:5000}")
+  void processDue() {
+    for (var due : deferred.findDue()) {
+      try {
+        transactions.executeWithoutResult(transaction -> process(due));
+      } catch (RuntimeException failure) {
+        deferred.reschedule(due.id());
+        log.warn("Will retry settlement outcome for paymentId={}", due.paymentId(), failure);
+      }
     }
-    deferred.deleteByPayment(payment.getPaymentId());
+  }
+
+  private void process(DeferredPaymentStatusRepo.DueStatus due) {
+    var payment = payments.lockById(due.paymentId()).orElseThrow();
+    if (isTerminal(payment)) {
+      deferred.deleteByPayment(payment.getPaymentId());
+      return;
+    }
+    var payload = deferred.findDuePayload(due.id());
+    if (payload.isPresent()) {
+      var event = mapper.readValue(payload.get(), BillpayStatusEvent.class);
+      if (event.batchId().equals(payment.getBatchId())) {
+        apply(payment, event);
+        deferred.deleteByPayment(payment.getPaymentId());
+      }
+    }
+  }
+
+  private boolean isTerminal(Payment payment) {
+    return payment.getState() == PaymentState.POSTED || payment.getState() == PaymentState.FAILED;
   }
 
   private void apply(Payment payment, BillpayStatusEvent event) {

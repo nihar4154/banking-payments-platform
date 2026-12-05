@@ -13,7 +13,8 @@ create table deferred_payment_status (
     event_id uuid not null unique,
     payment_id uuid not null,
     batch_id uuid not null,
-    payload text not null
+    payload text not null,
+    next_attempt_at timestamp with time zone not null default current_timestamp
 );
 
 create index deferred_payment_status_payment on deferred_payment_status (payment_id, batch_id, id);

@@ -46,7 +46,7 @@ public class EnqueuedConsumer {
       p.setState(submitted ? PaymentState.SUBMITTED : PaymentState.BATCHED);
     }
     p.setUpdatedAt(OffsetDateTime.now());
-    statuses.reconcileAssignedBatch(p);
+    statuses.discardOtherBatches(p);
 
     processed.save(ProcessedEvent.builder()
         .handler("enqueued")
